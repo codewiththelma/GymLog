@@ -51,3 +51,4 @@ There's no build step. In VS Code, install the **Live Server** extension, right-
 - `data/foods.json`: from the USDA Standard Reference database, release 28 (public domain)
 - Packaged foods: [Open Food Facts](https://world.openfoodfacts.org) (ODbL)
 - `fonts/`: Barlow, under the Open Font License
+- `connector/`: lets Claude read and add to your GymLog. It runs on Cloudflare, separately from the app. See its own README

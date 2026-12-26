@@ -76,7 +76,8 @@ closeResetModal.addEventListener("click", () => {
   resetPasswordModal.classList.add("hidden");
 });
 
-sendResetBtn.addEventListener("click", async () => {
+document.getElementById("resetForm").addEventListener("submit", async (e) => {
+  e.preventDefault(); // without this the page reloads before the email is sent
   const email = resetEmailInput.value.trim();
 
   if (!email) {

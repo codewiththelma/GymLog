@@ -1,0 +1,11 @@
+{
+  "name": "gymlog-connector",
+  "main": "worker.js",
+  "compatibility_date": "2026-12-01",
+  "workers_dev": true,
+  "vars": {
+    // Used to work out what "today" is
+    "TIMEZONE": "Europe/Dublin"
+  }
+  // One secret is needed too: TOKEN_KEY (see README.md). Never write it in here.
+}

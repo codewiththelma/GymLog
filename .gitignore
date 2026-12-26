@@ -1,0 +1,5 @@
+# Cloudflare tool files and secrets: never upload
+.wrangler/
+.dev.vars*
+.env*
+node_modules/
