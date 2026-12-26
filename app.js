@@ -3,7 +3,12 @@
  *******************************************************/
 import { initializeApp } from "https://www.gstatic.com/firebasejs/10.13.1/firebase-app.js";
 import {
-  getFirestore,
+  initializeFirestore,
+  persistentLocalCache,
+  persistentMultipleTabManager,
+  waitForPendingWrites,
+  terminate,
+  clearIndexedDbPersistence,
   collection,
   addDoc,
   updateDoc,
@@ -14,10 +19,9 @@ import {
   query,
   orderBy,
   onSnapshot,
-  arrayUnion,
-  where,          // <-- ADD THIS
+  deleteField,
   getDocs,
-  getDoc,        // <-- AND THIS
+  getDoc,
 } from "https://www.gstatic.com/firebasejs/10.13.1/firebase-firestore.js";
 import {
   getAuth,
@@ -29,6 +33,16 @@ import {
   EmailAuthProvider,
   reauthenticateWithCredential,
 } from "https://www.gstatic.com/firebasejs/10.13.1/firebase-auth.js";
+import { esc, loadCatalogue } from "./exercises.js";
+import { getUnit, setUnit } from "./workout.js";
+import { initLogger } from "./logger.js";
+import { initTrain } from "./train.js";
+import { initHistory } from "./history.js";
+import { initHome } from "./home.js";
+import { initFood, foodState } from "./food.js";
+import { initBody } from "./body.js";
+import { METRICS, cleanCode, dayValue, goalHtml, goalProgress, initShared } from "./goals.js";
+import { currentView, go, onShow, savedView } from "./nav.js";
 /*******************************************************
  *  FIREBASE INIT
  *******************************************************/
@@ -42,74 +56,32 @@ const firebaseConfig = {
 };
 
 const app = initializeApp(firebaseConfig);
-const db = getFirestore(app);
+// Keeps a copy on the device, so logging still works with bad signal in the gym
+const db = initializeFirestore(app, {
+  localCache: persistentLocalCache({ tabManager: persistentMultipleTabManager() })
+});
 const auth = getAuth();
 
 /*******************************************************
- *  LOCAL UI STATE (NOT SAVED)
+ *  STATE
  *******************************************************/
-const state = {
-  splitDays: [],
-  workouts: [],
-};
+const state = { workouts: [] };
 let challenges = [];
+let logger = null;
+let train = null;
+let history = null;
+let home = null;
+let food = null;
+let body = null;
+let shared = null;
+let workoutsLoaded = false;
+let userDoc = null;
 let pendingDeleteId = null;
 const MIN_PAST_PROGRESS = 0.01;
-
 
 /*******************************************************
  *  DOM SELECTORS
  *******************************************************/
-const navBtns = document.querySelectorAll(".nav-btn");
-const views = document.querySelectorAll(".view");
-
-const addDayForm = document.getElementById("addDayForm");
-const addExerciseForm = document.getElementById("addExerciseForm");
-const exerciseDaySelect = document.getElementById("exerciseDaySelect");
-const exerciseNameInput = document.getElementById("exerciseName");
-const splitList = document.getElementById("splitList");
-const homeSplitList = document.getElementById("homeSplitList");
-
-const workoutForm = document.getElementById("workoutForm");
-const workoutDaySelect = document.getElementById("workoutDaySelect");
-const workoutDateInput = document.getElementById("workoutDate");
-const workoutExercisesContainer = document.getElementById("workoutExercisesContainer");
-const addWorkoutExerciseBtn = document.getElementById("addWorkoutExerciseBtn");
-const totalVolumeSpan = document.getElementById("totalVolume");
-
-const historyTableBody = document.getElementById("historyTableBody");
-const historyEditBtn = document.getElementById("historyEditBtn");
-
-let historyDeleteMode = false;
-
-const streakSummary = document.getElementById("streakSummary");
-const streakCalendar = document.getElementById("streakCalendar");
-
-const weeklyChartCanvas = document.getElementById("weeklyChart");
-const weeklyTrendToggleBtns = document.querySelectorAll(".home-toggle-btn");
-let weeklyChartInstance = null;
-let weeklyTrendMode = "count";
-
-const homeWeekCountEl = document.getElementById("homeWeekCount");
-const homeTotalWorkoutsEl = document.getElementById("homeTotalWorkouts");
-const homeBadgeEl = document.getElementById("homeBadge");
-const homeBadgeTextEl = document.getElementById("homeBadgeText");
-const homeStreakFill = document.getElementById("homeStreakFill");
-const homeWeekdayDots = document.querySelectorAll(".home-day-dot");
-
-const home7DayCanvas = document.getElementById("home7DayChart");
-let home7DayChartInstance = null;
-
-const themeToggle = document.getElementById("themeToggle");
-
-const editModal = document.getElementById("editModal");
-const editDayName = document.getElementById("editDayName");
-const editExerciseList = document.getElementById("editExerciseList");
-const saveSplitChanges = document.getElementById("saveSplitChanges");
-const cancelEditSplit = document.getElementById("cancelEditSplit");
-const logo = document.getElementById("brandLogo");
-let editingDayId = null;
-let userDoc = null;
 const usernameInput = document.getElementById("profileName");
 const emailInput = document.getElementById("profileEmail");
 const createdInput = document.getElementById("profileCreated");
@@ -186,757 +158,84 @@ function showSuccess(msg) {
 }
 
 /*******************************************************
- * DARK MODE
+ * LOOK AND UNITS
  *******************************************************/
-function applyTheme(theme) {
-  document.documentElement.setAttribute('data-theme', theme);
-  localStorage.setItem('gymLog-theme', theme);
-
-  if (theme === "dark") {
-    document.body.classList.add("dark");
-    themeToggle.innerHTML = `<i class="fa-solid fa-sun"></i>`;
-  } else {
-    document.body.classList.remove("dark");
-    themeToggle.innerHTML = `<i class="fa-solid fa-moon"></i>`;
-  }
+function showSettings() {
+  const theme = document.documentElement.getAttribute("data-theme");
+  document.querySelectorAll("[data-theme-set]").forEach((b) => b.setAttribute("aria-pressed", b.dataset.themeSet === theme));
+  document.querySelectorAll("[data-unit]").forEach((b) => b.setAttribute("aria-pressed", b.dataset.unit === getUnit()));
+  document.querySelector('meta[name="theme-color"]').content = theme === "dark" ? "#0e0f12" : "#ffffff";
 }
-function initTheme() {
-  const saved = localStorage.getItem('gymLog-theme');
-  const prefersDark = window.matchMedia('(prefers-color-scheme: dark)').matches;
-  const theme = saved || (prefersDark ? 'dark' : 'light');
-
-  applyTheme(theme);
-
-  themeToggle.addEventListener('click', () => {
-    const current = document.documentElement.getAttribute('data-theme');
-    applyTheme(current === 'dark' ? 'light' : 'dark');
-  });
-}
-
-
-/*******************************************************
- * NAVIGATION
- *******************************************************/
-navBtns.forEach((btn) => {
-  btn.addEventListener("click", async () => {
-    const view = btn.dataset.view;
-    sessionStorage.setItem("activeView", view);
-
-    navBtns.forEach((b) => b.classList.remove("active"));
-    btn.classList.add("active");
-
-    views.forEach((v) => {
-      v.classList.toggle("active", v.id === view);
-    });
-
-    // 🔥 FORCE HOME REFRESH
-    if (view === "homeView") {
-      renderHome();
-    }
-  });
+document.querySelectorAll("[data-theme-set]").forEach((b) => {
+  b.onclick = () => {
+    document.documentElement.setAttribute("data-theme", b.dataset.themeSet);
+    localStorage.setItem("gymLog-theme", b.dataset.themeSet);
+    showSettings();
+  };
+});
+document.querySelectorAll("[data-unit]").forEach((b) => {
+  b.onclick = () => {
+    setUnit(b.dataset.unit);
+    logger?.unitChanged();
+    showSettings();
+    refreshAll();
+  };
 });
 
-
-function restoreSessionView() {
-  const saved = sessionStorage.getItem("activeView");
-  if (!saved) return;
-
-  if (saved === "challengeDetailView") return;
-
-  views.forEach(v => {
-    v.classList.toggle("active", v.id === saved);
-  });
-
-  navBtns.forEach(btn => {
-    btn.classList.toggle("active", btn.dataset.view === saved);
-  });
-}
-
-
-
-function formatDate(dateStr) {
-  const d = new Date(dateStr + "T00:00:00");
-  return d.toLocaleDateString("en-GB", {
-    year: "numeric",
-    month: "short",
-    day: "numeric"
-  });
-}
-
-function updateDaySelects() {
-  const selects = [exerciseDaySelect, workoutDaySelect];
-
-  selects.forEach((sel) => {
-    const old = sel.value;
-    sel.innerHTML = `<option value="">Select...</option>`;
-    state.splitDays.forEach((d) => {
-      sel.innerHTML += `<option value="${d.id}">${d.name}</option>`;
-    });
-    sel.value = old;
-  });
+/* Every screen draws itself from what's loaded, so just ask them all */
+function refreshAll() {
+  home?.refresh();
+  train?.refresh();
+  logger?.refresh();
+  history?.refresh();
+  body?.refresh();
+  food?.refresh();
 }
 
 /*******************************************************
- * FIREBASE REAL-TIME SYNC
+ * WORKOUTS (FIRESTORE)
  *******************************************************/
+const workoutsRef = () => collection(db, "users", auth.currentUser.uid, "workouts");
+
+// Returns true once it's on the server, false if it's queued on this device
+async function saveWorkout(workout, id) {
+  const write = (id
+    ? updateDoc(doc(workoutsRef(), id), workout)
+    : addDoc(workoutsRef(), { ...workout, createdAt: serverTimestamp() })
+  ).then(() => true);
+
+  let queued = false;
+  const waited = new Promise((done) => setTimeout(() => { queued = true; done(false); }, navigator.onLine ? 4000 : 300));
+  write.catch((err) => {
+    if (!queued) return;
+    console.error(err);
+    showError("Your last workout couldn't be synced.");
+  });
+  return Promise.race([write, waited]);
+}
+
 function initData() {
-  /** Split days */
-  const splitQuery = query(collection(db, 'users', auth.currentUser.uid, "splitDays"), orderBy("createdAt"));
-  onSnapshot(splitQuery, (snapshot) => {
-    state.splitDays = snapshot.docs.map((d) => ({
-      id: d.id,
-      ...d.data()
-    }));
-    renderSplit();
-    renderHomeSplitPreview();
-    updateDaySelects();
-  });
-
-  /** Workouts */
-  const workoutQuery = query(collection(db, 'users', auth.currentUser.uid, "workouts"), orderBy("date", "desc"));
-  onSnapshot(workoutQuery, (snapshot) => {
-    state.workouts = snapshot.docs.map((d) => ({
-      id: d.id,
-      ...d.data()
-    }));
-
-    renderHistory();
-    renderProgress();
-    renderHome();
-  });
-}
-
-
-/*******************************************************
- * SPLIT CRUD
- *******************************************************/
-addDayForm.addEventListener("submit", async (e) => {
-  e.preventDefault();
-  const name = document.getElementById("dayName").value.trim();
-  if (!name) return;
-
-  await addDoc(collection(db, 'users', auth.currentUser.uid, "splitDays"), {
-    name,
-    exercises: [],
-    createdAt: serverTimestamp()
-  });
-
-  addDayForm.reset();
-});
-
-addExerciseForm.addEventListener("submit", async (e) => {
-  e.preventDefault();
-  const dayId = exerciseDaySelect.value;
-  const name = exerciseNameInput.value.trim();
-  if (!dayId || !name) return;
-
-  await updateDoc(doc(db, 'users', auth.currentUser.uid, "splitDays", dayId), {
-    exercises: arrayUnion(name)
-  });
-
-  exerciseNameInput.value = "";
-});
-
-/*******************************************************
- * EDIT SPLIT MODAL
- *******************************************************/
-cancelEditSplit.addEventListener("click", () => {
-  editModal.classList.add("hidden");
-});
-
-saveSplitChanges.addEventListener("click", async () => {
-  const newName = editDayName.value.trim();
-  const exercises = [...editExerciseList.querySelectorAll("input")]
-    .map((i) => i.value.trim())
-    .filter((e) => e);
-
-  await updateDoc(doc(db, 'users', auth.currentUser.uid, "splitDays", editingDayId), {
-    name: newName,
-    exercises
-  });
-
-  editModal.classList.add("hidden");
-});
-
-/*******************************************************
- * RENDER SPLIT
- *******************************************************/
-function renderSplit() {
-  splitList.innerHTML = "";
-
-  if (!state.splitDays.length) {
-    splitList.innerHTML = `<p class="small-muted">No training days yet.</p>`;
-    return;
-  }
-
-  state.splitDays.forEach((day) => {
-    const card = document.createElement("div");
-    card.className = "split-day-card";
-
-    card.innerHTML = `
-      <div class="split-day-header">
-        <span>${day.name}</span>
-        <button class="split-day-edit" data-id="${day.id}">
-          <i class="fa-solid fa-pen"></i>
-        </button>
-      </div>
-      <ul>
-        ${
-          day.exercises.length === 0
-            ? "<li>No exercises yet.</li>"
-            : day.exercises.map((e) => `<li>${e}</li>`).join("")
-        }
-      </ul>
-    `;
-
-    splitList.appendChild(card);
-  });
-
-  document.querySelectorAll(".split-day-edit").forEach((btn) => {
-    btn.addEventListener("click", () => {
-      editingDayId = btn.dataset.id;
-      const day = state.splitDays.find((d) => d.id === editingDayId);
-
-      editDayName.value = day.name;
-      editExerciseList.innerHTML = "";
-
-      day.exercises.forEach((ex) => {
-        const row = document.createElement("div");
-        row.className = "edit-ex-row";
-
-        const inp = document.createElement("input");
-        inp.value = ex;
-
-        const del = document.createElement("button");
-        del.className = "remove-ex-btn";
-        del.textContent = "✕";
-        del.addEventListener("click", () => row.remove());
-
-        row.append(inp, del);
-        editExerciseList.appendChild(row);
-      });
-
-      editModal.classList.remove("hidden");
-    });
-  });
-}
-
-function renderHomeSplitPreview() {
-  const noSplitsMessage = document.getElementById("noSplitsMessage");
-  homeSplitList.innerHTML = "";
-  if (!state.splitDays || state.splitDays.length === 0) {
-    noSplitsMessage.style.display = "block";
-    return;
-  }
-
-  noSplitsMessage.style.display = "none";
-  state.splitDays.forEach((day) => {
-    const card = document.createElement("div");
-    card.className = "split-day-card";
-
-    card.innerHTML = `
-      <div class="split-day-header">
-        <span>${day.name}</span>
-      </div>
-      <ul>
-        ${
-          day.exercises.length
-            ? day.exercises.map((e) => `<li>${e}</li>`).join("")
-            : "<li>No exercises yet.</li>"
-        }
-      </ul>
-    `;
-    homeSplitList.appendChild(card);
-  });
-}
-
-/*******************************************************
- * WORKOUT CREATION
- *******************************************************/
-function createExerciseRow(name = "") {
-  const row = document.createElement("div");
-  row.className = "exercise-row";
-
-  const ex = document.createElement("input");
-  ex.type = "text";
-  ex.value = name;
-  if (name) {
-    ex.readOnly = true;
-    ex.classList.add("exercise-name-readonly");
-  }
-
-  const sets = document.createElement("input");
-  sets.type = "number";
-  sets.value = 0;
-  sets.min = 0;
-
-  const reps = document.createElement("input");
-  reps.type = "number";
-  reps.value = 0;
-  reps.min = 0;
-
-  const weight = document.createElement("input");
-  weight.type = "number";
-  weight.value = 0;
-  weight.min = 0;
-
-  [sets, reps, weight].forEach((i) => i.addEventListener("input", recalcTotalVolume));
-
-  const remove = document.createElement("button");
-  remove.textContent = "✕";
-  remove.className = "exercise-remove-btn";
-  remove.addEventListener("click", () => row.remove());
-
-  row.append(ex, sets, reps, weight, remove);
-  return row;
-}
-
-function recalcTotalVolume() {
-  let total = 0;
-  workoutExercisesContainer.querySelectorAll(".exercise-row").forEach((row) => {
-    const [name, s, r, w] = row.querySelectorAll("input");
-    const sets = Number(s.value);
-    const reps = Number(r.value);
-    const weight = Number(w.value);
-
-    if (name.value.trim()) total += sets * reps * weight;
-  });
-
-  totalVolumeSpan.textContent = total;
-}
-
-workoutDaySelect.addEventListener("change", () => {
-  const day = state.splitDays.find((d) => d.id === workoutDaySelect.value);
-  workoutExercisesContainer.innerHTML = "";
-
-  if (day?.exercises.length) {
-    day.exercises.forEach((ex) => workoutExercisesContainer.appendChild(createExerciseRow(ex)));
-  } else {
-    workoutExercisesContainer.appendChild(createExerciseRow());
-  }
-
-  recalcTotalVolume();
-});
-
-addWorkoutExerciseBtn.addEventListener("click", () => {
-  workoutExercisesContainer.appendChild(createExerciseRow());
-});
-
-/*******************************************************
- * SAVE WORKOUT (FIRESTORE)
- *******************************************************/
-workoutForm.addEventListener("submit", async (e) => {
-  e.preventDefault();
-
-  const dayId = workoutDaySelect.value;
-  const date = workoutDateInput.value;
-  const day = state.splitDays.find((d) => d.id === dayId);
-
-  if (!day || !date) return;
-
-  const exercises = [];
-  workoutExercisesContainer.querySelectorAll(".exercise-row").forEach((row) => {
-    const [name, s, r, w] = row.querySelectorAll("input");
-    const n = name.value.trim();
-    const sets = Number(s.value);
-    const reps = Number(r.value);
-    const weight = Number(w.value);
-
-    if (!n || (sets === 0 && reps === 0 && weight === 0)) return;
-
-    exercises.push({
-      name: n,
-      sets,
-      reps,
-      weight,
-      volume: sets * reps * weight,
-    });
-  });
-
-  if (!exercises.length) return;
-
-  const totalVolume = exercises.reduce((sum, ex) => sum + ex.volume, 0);
-
-  await addDoc(collection(db, 'users', auth.currentUser.uid, "workouts"), {
-    date,
-    dayId,
-    dayName: day.name,
-    exercises,
-    totalVolume,
-    createdAt: serverTimestamp()
-  });
-
-  workoutForm.reset();
-  workoutExercisesContainer.innerHTML = "";
-  workoutExercisesContainer.appendChild(createExerciseRow());
-  workoutDateInput.value = new Date().toLocaleDateString("en-CA");
-});
-
-/*******************************************************
- * HISTORY DELETE
- *******************************************************/
-historyEditBtn.addEventListener("click", () => {
-  historyDeleteMode = !historyDeleteMode;
-  renderHistory();
-});
-
-function renderHistory() {
-  const editBtn = document.querySelector(".history-edit-btn");
-  const container = document.getElementById("historyCardList");
-  container.innerHTML = "";
-
-  if (!state.workouts.length) {
-    container.innerHTML = `<p class="small-muted">No workouts logged yet.</p>`;
-    if (editBtn) editBtn.style.display = "none";
-    return;
-  }
-
-  if (editBtn) editBtn.style.display = "block";
-
-  state.workouts.forEach((w) => {
-    const card = document.createElement("div");
-    card.className = "history-card";
-
-    // Header: Day name + date
-    const header = `
-      <div class="history-card-header">
-        <span>${w.dayName}</span>
-        <span class="history-card-date">${formatDate(w.date)}</span>
-      </div>
-    `;
-
-    // Exercises
-    const exHTML = w.exercises
-      .map((e) => 
-        `<div class="history-card-exercise">
-           • ${e.name} [${e.sets}×${e.reps} @ ${e.weight}kg]
-         </div>`
-      )
-      .join("");
-
-    // Volume
-    const volume = `
-      <div class="history-card-volume">
-        Total Volume: ${w.totalVolume} kg
-      </div>
-    `;
-
-    card.innerHTML = header + exHTML + volume;
-
-    // If delete mode is active → show delete button
-    if (historyDeleteMode) {
-      const del = document.createElement("button");
-      del.className = "history-delete-icon";
-      del.innerHTML = `<i class="fa-solid fa-trash"></i>`;
-
-      del.addEventListener("click", async () => {
-        await deleteDoc(doc(db, 'users', auth.currentUser.uid, "workouts", w.id));
-      });
-
-      card.appendChild(del);
-    }
-
-    container.appendChild(card);
-  });
-}
-
-
-/*******************************************************
- * PROGRESS PAGE
- *******************************************************/
-function renderProgress() {
-  renderStreakCalendar();
-  renderWeeklyChart();
-}
-
-function renderStreakCalendar() {
-  streakCalendar.innerHTML = "";
-
-  const today = new Date();
-  const year = today.getFullYear();
-  const month = today.getMonth();
-
-  const first = new Date(year, month, 1);
-  const last = new Date(year, month + 1, 0);
-  const startDay = (first.getDay() + 6) % 7; // Monday = 0
-  const total = last.getDate();
-
-  ["M","T","W","T","F","S","S"].forEach((d) => {
-    const el = document.createElement("div");
-    el.className = "calendar-day-name";
-    el.textContent = d;
-    streakCalendar.appendChild(el);
-  });
-
-  for (let i = 0; i < startDay; i++) {
-    const empty = document.createElement("div");
-    empty.className = "calendar-cell empty";
-    streakCalendar.appendChild(empty);
-  }
-
-  const workoutDates = new Set(state.workouts.map((w) => w.date));
-  let trained = 0;
-
-  for (let d = 1; d <= total; d++) {
-    const dateKey = `${year}-${String(month+1).padStart(2,"0")}-${String(d).padStart(2,"0")}`;
-    const cell = document.createElement("div");
-    cell.className = "calendar-cell";
-    cell.textContent = d;
-
-    if (workoutDates.has(dateKey)) {
-      cell.classList.add("has-workout");
-      trained++;
-    }
-
-    streakCalendar.appendChild(cell);
-  }
-
-  streakSummary.textContent = trained
-    ? `${trained} training days this month`
-    : "No workouts logged this month.";
-}
-
-/*******************************************************
- * WEEKLY TREND (Progress Page)
- *******************************************************/
-function computeWeeklyAggregates() {
-  const map = new Map();
-
-  state.workouts.forEach((w) => {
-    const d = new Date(w.date);
-
-    const year = d.getFullYear();
-    const month = d.getMonth(); // 0–11
-    const monthName = d.toLocaleString("default", { month: "short" });
-
-    // week of month calculation
-    const firstOfMonth = new Date(year, month, 1);
-    const firstDay = firstOfMonth.getDay(); // 0 is Sunday
-    const date = d.getDate();
-    const weekOfMonth = Math.ceil((date + firstDay) / 7);
-
-    const key = `${monthName}-W${weekOfMonth}`;
-
-    if (!map.has(key)) {
-      map.set(key, { count: 0, volume: 0, sort: `${year}-${month+1}-${weekOfMonth}` });
-    }
-    map.get(key).count++;
-    map.get(key).volume += w.totalVolume;
-  });
-
-  // Sort by logical month-year-week
-  const sorted = [...map.entries()].sort((a, b) => 
-    a[1].sort.localeCompare(b[1].sort)
-  );
-
-  const labels = sorted.map((x) => x[0]);
-  const counts = sorted.map((x) => x[1].count);
-  const volumes = sorted.map((x) => x[1].volume);
-
-  return { labels, counts, volumes };
-}
-
-
-function renderWeeklyChart() {
-  const stats = computeWeeklyAggregates();
-
-  if (weeklyChartInstance) weeklyChartInstance.destroy();
-  if (!stats.labels.length) return;
-
-  const data = weeklyTrendMode === "count" ? stats.counts : stats.volumes;
-
-  weeklyChartInstance = new Chart(weeklyChartCanvas.getContext("2d"), {
-    type: "line",
-    data: {
-      labels: stats.labels,
-      datasets: [{
-        data,
-        borderWidth: 2,
-        borderColor: "#f9951c",
-        backgroundColor: "#57340aff",
-        tension: 0.3,
-        fill: true
-      }]
-    },
-    options: {
-      plugins: { legend: { display: false } },
-      scales: {
-            y: {
-              beginAtZero: true,
-              ticks: {
-                precision: 0,    // no decimals
-                stepSize: 1,     // move in whole numbers
-                callback: function(value) {
-                  return Number.isInteger(value) ? value : null;
-                }
-              }
-            }
-          }
-
-    }
-  });
-}
-
-weeklyTrendToggleBtns.forEach((btn) => {
-  btn.addEventListener("click", () => {
-    weeklyTrendToggleBtns.forEach((x) => x.classList.remove("active"));
-    btn.classList.add("active");
-
-    weeklyTrendMode = btn.dataset.mode;
-    renderWeeklyChart();
-  });
-});
-
-/*******************************************************
- * HOME PAGE
- *******************************************************/
-async function renderHomeSummary() {
-  const streak = await fetchWeeklyWorkouts();
-
-  homeWeekCountEl.textContent = streak;
-
-  // weekly workouts using createdAt
-  const monthly = await fetchMonthlyWorkouts();
-  homeTotalWorkoutsEl.textContent = monthly;
-
-  if (streak >= 4) {
-    homeBadgeTextEl.textContent = "You’re on fire!";
-    homeBadgeEl.classList.remove("hidden");
-  } else if (streak >= 3) {
-    homeBadgeTextEl.textContent = "Nice consistency!";
-    homeBadgeEl.classList.remove("hidden");
-  } else {
-    homeBadgeEl.classList.add("hidden");
-  }
-
-  homeStreakFill.style.width = `${Math.min(streak, 7) / 7 * 100}%`;
-
-  const now = new Date();
-  const weekStart = getStartOfWeek();
-
-
-  const workoutDates = new Set(state.workouts.map((w) => w.date));
-
-  homeWeekdayDots.forEach((dot, idx) => {
-    const d = new Date(weekStart);
-    d.setDate(weekStart.getDate() + idx);
-    const key = d.toLocaleDateString("en-CA");
-
-    if (workoutDates.has(key)) {
-      dot.classList.add("done");
-    } else {
-      dot.classList.remove("done");
-    }
-  });
-}
-
-function getStartOfWeek() {
-  const now = new Date();
-  const day = now.getDay(); // 0 = Sun, 1 = Mon, ...
-  const diff = day === 0 ? -6 : 1 - day; // ISO Monday
-  const monday = new Date(now);
-  monday.setDate(now.getDate() + diff);
-  monday.setHours(0, 0, 0, 0);
-  return monday;
-}
-
-
-function getEndOfWeek(startOfWeek) {
-  const end = new Date(startOfWeek);
-  end.setDate(end.getDate() + 7); 
-  end.setHours(0, 0, 0, 0);
-  return end;
+  onSnapshot(query(workoutsRef(), orderBy("date", "desc")), (snapshot) => {
+    // Newest first, and in the order you did them on days with two workouts
+    const when = (w) => w.at || w.createdAt?.toMillis?.() || 0;
+    state.workouts = snapshot.docs.map((d) => ({ ...d.data(), id: d.id }))
+      .sort((a, b) => b.date.localeCompare(a.date) || when(b) - when(a));
+    workoutsLoaded = true;
+    refreshAll();
+    refreshChallenges();
+  }, (err) => { console.error(err); showError("Couldn't load your workouts."); });
+
+  // The old split, only read so it can become your first plan
+  onSnapshot(query(collection(db, "users", auth.currentUser.uid, "splitDays"), orderBy("createdAt")), (snapshot) => {
+    train.setOldSplit(snapshot.docs.map((d) => ({ ...d.data(), id: d.id })));
+  }, console.error);
 }
 
 function getCurrentChallenge() {
   const today = todayKey();
-
-  return challenges.find(c => {
-    return c.start <= today && c.end >= today;
-  }) || null;
+  return challenges.find((c) => c.start <= today && c.end >= today) || null;
 }
 
-
-async function fetchWeeklyWorkouts() {
-  const start = getStartOfWeek();
-  const end = getEndOfWeek(start);
-
-  const workoutsRef = collection(db, 'users', auth.currentUser.uid, "workouts"); // adjust collection name if needed
-
-  const q = query(
-    workoutsRef,
-    where("createdAt", ">=", start),
-    where("createdAt", "<", end)
-  );
-
-  const snap = await getDocs(q);
-  return snap.size; // workouts completed this week
-}
-async function fetchMonthlyWorkouts() {
-  const now = new Date();
-  const year = now.getFullYear();
-  const month = now.getMonth(); // 0–11
-
-  const monthStart = new Date(year, month, 1);
-  const nextMonth = new Date(year, month + 1, 1);
-
-  const workoutsRef = collection(db, 'users', auth.currentUser.uid, "workouts");
-
-  const q = query(
-    workoutsRef,
-    where("createdAt", ">=", monthStart),
-    where("createdAt", "<", nextMonth)
-  );
-
-  const snap = await getDocs(q);
-  return snap.size;
-}
-
-
-/*******************************************************
- * HOME 7-DAY VOLUME
- *******************************************************/
-function renderHome7DayChart() {
-  if (!home7DayCanvas) return;
-
-  const today = new Date();
-  today.setHours(0, 0, 0, 0);
-
-  const days = ["Sun","Mon","Tue","Wed","Thu","Fri","Sat"];
-  const labels = [];
-  const data = [];
-
-  for (let offset = 6; offset >= 0; offset--) {
-    const d = new Date(today);
-    d.setDate(today.getDate() - offset);
-
-    labels.push(days[d.getDay()]);
-
-    const key = d.toLocaleDateString("en-CA");
-    const dailyVolume = state.workouts
-      .filter((w) => w.date === key)
-      .reduce((sum, w) => sum + w.totalVolume, 0);
-
-    data.push(dailyVolume);
-  }
-
-  if (home7DayChartInstance) home7DayChartInstance.destroy();
-
-  home7DayChartInstance = new Chart(home7DayCanvas.getContext("2d"), {
-    type: "bar",
-    data: {
-      labels,
-      datasets: [{
-        data,
-        backgroundColor: "#f9951c",
-      }]
-    },
-    options: {
-      plugins: { legend: { display: false } },
-      scales: { y: { beginAtZero: true } }
-    }
-  });
-}
 /*******************************************************
  * Challenges
  *******************************************************/
@@ -995,7 +294,7 @@ const end = new Date(challenge.end + "T00:00:00");
       <div class="card-main">
 
           <div class="challenge-card-text">
-            <p class="challenge-title">${challenge.title}</p>
+            <p class="challenge-title">${esc(challenge.title)}</p>
             <p class="challenge-subtitle">
               ${formatDates(challenge.start)} – ${formatDates(challenge.end)} (${totalDays} days)
             </p>
@@ -1003,6 +302,8 @@ const end = new Date(challenge.end + "T00:00:00");
               <i class="fa-solid fa-clock"></i>
               ${statusText(start, end)}
             </span>
+            ${challenge.shareCode ? `<span class="challenge-clock"><i class="fa-solid fa-user-group"></i> With friends</span>` : ""}
+            ${challenge.goal ? goalHtml(challenge, goalProgress(challenge, logData()), todayKey()) : ""}
           </div>
 
           <div class="challenge-card-actions">
@@ -1075,9 +376,13 @@ async function renderHomeChallengeCard() {
   card.classList.remove("hidden");
   title.textContent = challenge.title;
 
+  document.getElementById("homeChallengeGoal").innerHTML = challenge.goal
+    ? goalHtml(challenge, goalProgress(challenge, logData()), todayKey())
+    : "";
+
   const items = await loadChallengeItems(challenge.id);
-  const completedToday =
-    await loadDayProgress(challenge.id, todayKey());
+  const completedToday = withAuto(items, todayKey(),
+    await loadDayProgress(challenge.id, todayKey()));
 
   list.innerHTML = "";
 
@@ -1089,8 +394,8 @@ async function renderHomeChallengeCard() {
 
     row.innerHTML = `
       <div class="challenge-item-left">
-        <input type="checkbox" ${checked ? "checked" : ""}>
-        <span class="challenge-item-text">${item.text}</span>
+        <input type="checkbox" ${checked ? "checked" : ""} ${item.auto ? "disabled" : ""}>
+        <span class="challenge-item-text">${esc(item.text)}${item.auto ? ` <small class="auto-tag">auto</small>` : ""}</span>
       </div>
     `;
 
@@ -1145,14 +450,14 @@ async function toggleHomeChallengeItem(challengeId, itemId, checked) {
   const challenge = challenges.find(c => c.id === challengeId);
   if (challenge) {
     challenge.daysProgress ??= {};
-    challenge.daysProgress[dayKey] = updated;
+    challenge.daysProgress[dayKey] = withAuto(challenge.items || [], dayKey, updated);
   }
 
   renderHomeChallengeCard();
 
   // If challenge detail is open, update it too
   if (activeChallenge?.id === challengeId) {
-    activeChallenge.completedToday = updated;
+    activeChallenge.completedToday = withAuto(activeChallenge.items, dayKey, updated);
     renderChallengeDetail();
   }
 }
@@ -1160,6 +465,39 @@ async function toggleHomeChallengeItem(challengeId, itemId, checked) {
 /* =========================
    LOAD
 ========================= */
+
+/* Everything goals and automatic ticks are worked out from */
+const logData = () => ({ workouts: state.workouts, foodDays: foodState.days, goals: foodState.goals });
+
+/* Ticked by hand, plus the ones that tick themselves */
+function withAuto(items, day, ids) {
+  const auto = items.filter((i) => i.auto);
+  return [
+    ...ids.filter((id) => !auto.some((i) => i.id === id)),
+    ...auto.filter((i) => dayValue(i.auto, day, logData()) > 0).map((i) => i.id)
+  ];
+}
+
+/* Called whenever a workout, food or target changes */
+let refreshTimer = null;
+function refreshChallenges() {
+  clearTimeout(refreshTimer);
+  refreshTimer = setTimeout(() => {
+    renderChallenges();
+    renderHomeChallengeCard();
+    if (activeChallenge?.items && document.getElementById("challengeDetailView").classList.contains("active")) {
+      activeChallenge.days.forEach((d) => {
+        activeChallenge.daysProgress[d] = withAuto(activeChallenge.items, d, activeChallenge.daysProgress[d] || []);
+      });
+      activeChallenge.completedToday = activeChallenge.daysProgress[activeDay];
+      renderChallengeDetail();
+    }
+    // Never send a score before everything has loaded
+    if (workoutsLoaded && food?.ready()) {
+      shared?.sync(challenges, (c) => goalProgress(c, logData()), todayKey());
+    }
+  }, 150);
+}
 
 async function loadChallenges() {
   const snap = await getDocs(
@@ -1172,7 +510,7 @@ async function loadChallenges() {
       return new Date(b.end) - new Date(a.end); // 🔥 descending by end date
     });
 
-  renderChallenges();
+  refreshChallenges();
 }
 
 function getLocalDateInputValue() {
@@ -1202,17 +540,36 @@ fab.onclick = () => {
     endInput.value = today;
   }
 
+  setGoalFields(null);
   modal.classList.remove("hidden");
 };
 
 closeModal.onclick = () => modal.classList.add("hidden");
 
+const metricInput = document.getElementById("challengeMetric");
+const targetInput = document.getElementById("challengeTarget");
+function showTargetRow() {
+  document.getElementById("challengeTargetRow").classList.toggle("hidden", !metricInput.value);
+  targetInput.required = !!metricInput.value;
+}
+function setGoalFields(goal) {
+  metricInput.value = goal?.metric || "";
+  targetInput.value = goal?.target || "";
+  showTargetRow();
+}
+metricInput.onchange = showTargetRow;
+
 function openEditChallenge(challenge) {
+  if (challenge.shareCode) {
+    showError("Shared challenges can't be changed once friends can join.");
+    return;
+  }
   document.getElementById("challengeModalTitle").textContent = "Edit Challenge";
   challengeIdInput.value = challenge.id;
   titleInput.value = challenge.title;
   startInput.value = challenge.start;
   endInput.value = challenge.end;
+  setGoalFields(challenge.goal);
   modal.classList.remove("hidden");
 }
 
@@ -1227,6 +584,9 @@ cancelDelete.onclick = () => {
 
 confirmDelete.onclick = async () => {
   if (!pendingDeleteId) return;
+
+  const gone = challenges.find((c) => c.id === pendingDeleteId);
+  if (gone?.shareCode) shared.leave(gone.shareCode).catch(console.error);
 
   await deleteDoc(
     doc(db, "users", auth.currentUser.uid, "challenges", pendingDeleteId)
@@ -1262,11 +622,21 @@ form.onsubmit = async e => {
     end: endInput.value,
     createdAt: serverTimestamp()
   };
+  const metric = metricInput.value;
+  const target = Number(targetInput.value);
+  if (metric) {
+    const days = diffDays(startDate, endDate);
+    if (!(target > 0)) return showError("Set a target for your goal.");
+    if (METRICS[metric].unit === "days" && target > days) {
+      return showError(`That's ${target} days, but the challenge is only ${days} long.`);
+    }
+    data.goal = { metric, target };
+  }
 
   if (challengeIdInput.value) {
     await updateDoc(
       doc(db, "users", auth.currentUser.uid, "challenges", challengeIdInput.value),
-      data
+      { ...data, goal: data.goal || deleteField() }
     );
     showSuccess("Challenge updated");
   } else {
@@ -1320,7 +690,6 @@ async function loadDayProgress(challengeId, dayKey) {
 async function openChallengeDetail(challengeId) {
   try {
   sessionStorage.setItem("activeChallengeId", challengeId);
-  sessionStorage.setItem("activeView", "challengeDetailView");
   activeChallenge = challenges.find(c => c.id === challengeId);
   if (!activeChallenge) return;
 
@@ -1338,25 +707,22 @@ if (activeChallenge.days.includes(today)) {
   activeDay = activeChallenge.days.at(-1); // challenge ended
 }
 
-activeChallenge.daysProgress = {};
+  // One read for all days, instead of one per day
+  const [items, daySnap] = await Promise.all([
+    loadChallengeItems(challengeId),
+    getDocs(collection(db, "users", auth.currentUser.uid, "challenges", challengeId, "days"))
+  ]);
+  const ticked = new Map(daySnap.docs.map((d) => [d.id, d.data().completedItemIds || []]));
 
-for (const day of activeChallenge.days) {
-  activeChallenge.daysProgress[day] =
-    await loadDayProgress(activeChallenge.id, day);
-}
+  activeChallenge.items = items;
+  activeChallenge.daysProgress = {};
+  activeChallenge.days.forEach((day) => {
+    activeChallenge.daysProgress[day] = withAuto(items, day, ticked.get(day) || []);
+  });
+  activeChallenge.completedToday = activeChallenge.daysProgress[activeDay];
 
 
-  activeChallenge.items = await loadChallengeItems(challengeId);
-  activeChallenge.completedToday =
-  await loadDayProgress(activeChallenge.id, activeDay);
-activeChallenge.daysProgress[activeDay] =
-  activeChallenge.completedToday;
-
-
-  sessionStorage.setItem("activeView", "challengeDetailView");
-  views.forEach(v =>
-    v.classList.toggle("active", v.id === "challengeDetailView")
-  );
+  go("challengeDetailView");
 
   renderChallengeDetail();
   updateChallengeDayLabel(); 
@@ -1387,7 +753,72 @@ function generateChallengeDays() {
 }
 
 
+function renderChallengeGoal() {
+  const box = document.getElementById("challengeGoal");
+  const c = activeChallenge;
+  box.classList.toggle("hidden", !c.goal);
+
+  // A goal with no checklist doesn't need the daily ring
+  const checklist = !c.goal || c.items.length > 0;
+  document.getElementById("challengeDayStrip").classList.toggle("hidden", !checklist);
+  document.querySelector(".challenge-ring-wrapper").classList.toggle("hidden", !checklist);
+  document.getElementById("challengeCalendarBtn").style.visibility = checklist ? "" : "hidden";
+  if (!c.goal) return;
+
+  box.innerHTML = goalHtml(c, goalProgress(c, logData()), todayKey()) + (c.shareCode
+    ? `${shared.boardHtml(c.shareCode)}<div class="invite"><span>Invite code <strong>${esc(c.shareCode)}</strong></span>
+        <button type="button" class="secondary-btn" id="copyInvite">${navigator.share ? "Send" : "Copy"}</button></div>`
+    : `<button type="button" class="secondary-btn" id="inviteFriends"><i class="fa-solid fa-user-plus"></i> Invite friends</button>
+       <p class="goal-note">They'll see your username and score, nothing else.</p>`);
+}
+
+document.getElementById("challengeGoal").addEventListener("click", async (e) => {
+  const c = activeChallenge;
+  if (e.target.closest("#inviteFriends")) {
+    e.target.closest("button").disabled = true;
+    try {
+      const code = await shared.create(c, goalProgress(c, logData()));
+      await updateDoc(doc(db, "users", auth.currentUser.uid, "challenges", c.id), { shareCode: code });
+      c.shareCode = code;
+      refreshChallenges();
+    } catch (err) {
+      console.error(err);
+      showError("Couldn't share this. Check that the new database rules are published.");
+    }
+    renderChallengeGoal();
+  }
+  if (e.target.closest("#copyInvite")) {
+    const text = `Join my GymLog challenge "${c.title}" with code ${c.shareCode}`;
+    try {
+      if (navigator.share) await navigator.share({ text });
+      else { await navigator.clipboard.writeText(text); showSuccess("Invite copied!"); }
+    } catch (err) {
+      if (err.name !== "AbortError") showError(`The code is ${c.shareCode}`);
+    }
+  }
+});
+
+document.getElementById("joinChallengeBtn").onclick = async () => {
+  const code = cleanCode(prompt("Enter the invite code") || "");
+  if (!code) return;
+  const mine = challenges.find((c) => c.shareCode === code);
+  if (mine) return showError("You're already in that one.");
+  try {
+    const c = await shared.join(code);
+    if (!c) return showError("No challenge has that code.");
+    await addDoc(collection(db, "users", auth.currentUser.uid, "challenges"), {
+      title: c.title, start: c.start, end: c.end, goal: c.goal, shareCode: code, createdAt: serverTimestamp()
+    });
+    showSuccess("You're in!");
+    loadChallenges();
+  } catch (err) {
+    console.error(err);
+    showError("Couldn't join. Check your connection and try again.");
+  }
+};
+
 function renderChallengeDetail() {
+  renderChallengeGoal();
   renderDayStrip();
   renderProgressRing();
   renderChallengeItems();
@@ -1453,8 +884,8 @@ function renderDayStrip() {
     el.onclick = async () => {
       activeDay = day;
 
-      const progress =
-        await loadDayProgress(activeChallenge.id, activeDay);
+      const progress = withAuto(activeChallenge.items, activeDay,
+        await loadDayProgress(activeChallenge.id, activeDay));
 
       activeChallenge.completedToday = progress;
       activeChallenge.daysProgress[activeDay] = progress;
@@ -1511,8 +942,8 @@ async function renderChallengeItems() {
 
     row.innerHTML = `
       <div class="challenge-item-left">
-        <input type="checkbox" ${checked ? "checked" : ""}>
-        <span class="challenge-item-text">${item.text}</span>
+        <input type="checkbox" ${checked ? "checked" : ""} ${item.auto ? "disabled" : ""}>
+        <span class="challenge-item-text">${esc(item.text)}${item.auto ? ` <small class="auto-tag">auto</small>` : ""}</span>
       </div>
 
       <button class="delete-item" data-id="${item.id}">
@@ -1566,8 +997,8 @@ async function toggleItemCompletion(itemId, checked) {
     updatedAt: serverTimestamp()
   });
 
-  activeChallenge.completedToday = updated;
-  activeChallenge.daysProgress[activeDay] = updated;
+  activeChallenge.completedToday = withAuto(activeChallenge.items, activeDay, updated);
+  activeChallenge.daysProgress[activeDay] = activeChallenge.completedToday;
 
   renderProgressRing();
   renderDayStrip();
@@ -1577,10 +1008,7 @@ async function toggleItemCompletion(itemId, checked) {
 
 document.getElementById("challengeBackBtn").onclick = () => {
   sessionStorage.removeItem("activeChallengeId");
-  sessionStorage.setItem("activeView", "ChallengeView");
-  views.forEach(v =>
-    v.classList.toggle("active", v.id === "ChallengeView")
-  );
+  go("ChallengeView");
 };
 
 const challengeCalendarModal =
@@ -1651,8 +1079,8 @@ function renderChallengeCalendar() {
    cell.onclick = async () => {
   activeDay = day;
 
-  const progress =
-    await loadDayProgress(activeChallenge.id, activeDay);
+  const progress = withAuto(activeChallenge.items, activeDay,
+    await loadDayProgress(activeChallenge.id, activeDay));
 
   activeChallenge.completedToday = progress;
   activeChallenge.daysProgress[activeDay] = progress;
@@ -1673,8 +1101,16 @@ function toggleChallengeEditMode() {
   challengeEditMode = !challengeEditMode;
   renderChallengeItems();
 }
+const itemAutoInput = document.getElementById("challengeItemAuto");
+itemAutoInput.onchange = () => {
+  const names = Object.values(METRICS).map((m) => m.done);
+  if (itemAutoInput.value && (!challengeItemInput.value.trim() || names.includes(challengeItemInput.value))) {
+    challengeItemInput.value = METRICS[itemAutoInput.value].done;
+  }
+};
 function openAddChallengeItemModal() {
   challengeItemInput.value = "";
+  itemAutoInput.value = "";
   addChallengeItemModal.classList.remove("hidden");
   setTimeout(() => challengeItemInput.focus(), 50);
 }
@@ -1699,6 +1135,7 @@ saveChallengeItem.onclick = async () => {
     ),
     {
       text,
+      ...(itemAutoInput.value ? { auto: itemAutoInput.value } : {}),
       createdAt: serverTimestamp()
     }
   );
@@ -1708,6 +1145,10 @@ saveChallengeItem.onclick = async () => {
 
   activeChallenge.items =
     await loadChallengeItems(activeChallenge.id);
+  activeChallenge.days.forEach((d) => {
+    activeChallenge.daysProgress[d] = withAuto(activeChallenge.items, d, activeChallenge.daysProgress[d] || []);
+  });
+  activeChallenge.completedToday = activeChallenge.daysProgress[activeDay];
 
   renderChallengeDetail();
 };
@@ -1756,8 +1197,9 @@ document.addEventListener("click", async (e) => {
 
   /* 3️⃣ Reload items + today progress */
   activeChallenge.items = await loadChallengeItems(challengeId);
-  activeChallenge.completedToday =
-    await loadDayProgress(challengeId, activeDay);
+  activeChallenge.completedToday = withAuto(activeChallenge.items, activeDay,
+    await loadDayProgress(challengeId, activeDay));
+  activeChallenge.daysProgress[activeDay] = activeChallenge.completedToday;
 
   renderChallengeDetail();
 });
@@ -1786,16 +1228,6 @@ function isToday(day) {
 
 
 /*******************************************************
- * HOME
- *******************************************************/
-function renderHome() {
-  renderHomeSummary();
-  renderHomeSplitPreview();
-  renderHome7DayChart();
-  renderHomeChallengeCard();
-}
-
-/*******************************************************
  * PROFILE
  *******************************************************/
 
@@ -1803,14 +1235,64 @@ usernameInput.addEventListener("change", async () => {
   const user = auth.currentUser;
   if (!user) return;
 
+  const old = userDoc?.data()?.username || "";
+  const name = usernameInput.value.trim().toLowerCase();
+  if (name === old) return;
+  if (!/^[a-z0-9]{3,}$/.test(name)) {
+    usernameInput.value = old;
+    return showError("Use at least 3 letters or numbers, no spaces.");
+  }
+
   try {
-    await updateProfile(user, { displayName: usernameInput.value });
+    const taken = await getDoc(doc(db, "usernames", name));
+    if (taken.exists() && taken.data().uid !== user.uid) {
+      usernameInput.value = old;
+      return showError("That username is taken.");
+    }
+    await setDoc(doc(db, "usernames", name), { uid: user.uid, email: user.email });
+    await updateDoc(doc(db, "users", user.uid), { username: name });
+    if (old) await deleteDoc(doc(db, "usernames", old)).catch(console.warn);
+    await updateProfile(user, { displayName: name });
+    userDoc = await getDoc(doc(db, "users", user.uid));
     showSuccess("Username updated!");
   } catch (err) {
     console.error(err);
+    usernameInput.value = old;
     showError("Unable to update username.");
   }
 });
+
+// Lets people who signed up before the usernames list existed keep logging in by username
+async function registerUsername(user) {
+  const username = userDoc?.data()?.username;
+  if (!username) return;
+  try {
+    const ref = doc(db, "usernames", username);
+    if (!(await getDoc(ref)).exists()) await setDoc(ref, { uid: user.uid, email: user.email });
+  } catch (err) {
+    console.warn("Username list not available yet", err);
+  }
+}
+
+// Deletes everything saved under the account, not just the profile
+async function deleteAllData(user) {
+  const at = (...p) => collection(db, "users", user.uid, ...p);
+  const wipe = async (ref) => {
+    const snap = await getDocs(ref);
+    await Promise.all(snap.docs.map((d) => deleteDoc(d.ref)));
+  };
+  const all = await getDocs(at("challenges"));
+  for (const c of all.docs) {
+    if (c.data().shareCode) await shared.leave(c.data().shareCode).catch(console.warn);
+    await wipe(at("challenges", c.id, "items"));
+    await wipe(at("challenges", c.id, "days"));
+    await deleteDoc(c.ref);
+  }
+  for (const name of ["workouts", "splitDays", "plans", "foodDays", "foods", "settings", "body"]) await wipe(at(name));
+  const username = userDoc?.data()?.username;
+  if (username) await deleteDoc(doc(db, "usernames", username)).catch(console.warn);
+  await deleteDoc(doc(db, "users", user.uid));
+}
 
 changePasswordBtn.addEventListener("click", () => {
   currentPasswordInput.value = "";
@@ -1859,8 +1341,24 @@ savePasswordBtn.addEventListener("click", async () => {
 });
 
 logoutBtn.addEventListener("click", async () => {
+  const uid = auth.currentUser.uid;
+  // Clear the copy on this device, unless something hasn't synced yet
+  const synced = await Promise.race([
+    waitForPendingWrites(db).then(() => true),
+    new Promise((done) => setTimeout(() => done(false), 3000))
+  ]);
+  if (!synced && !confirm("You have changes that haven't synced yet. Log out anyway?")) return;
+  if (synced) {
+    try {
+      await terminate(db);
+      await clearIndexedDbPersistence(db);
+    } catch (err) {
+      console.warn("Couldn't clear the offline copy", err);
+    }
+  }
   await signOut(auth);
-  sessionStorage.removeItem("activeView");
+  sessionStorage.clear();
+  localStorage.removeItem(`gymLog-workout-${uid}`);
   window.location.href = "login.html";
 });
 
@@ -1886,8 +1384,7 @@ confirmDeleteBtn.addEventListener("click", async () => {
     const credential = EmailAuthProvider.credential(user.email, password);
     await reauthenticateWithCredential(user, credential);
 
-    await deleteDoc(doc(db, "users", user.uid));
-    // Delete immediately
+    await deleteAllData(user);
     await deleteUser(user);
 
     showSuccess("Account deleted");
@@ -1934,45 +1431,87 @@ function hidePreloader() {
 }
 
 
-function init() {
-  workoutDateInput.value = new Date().toLocaleDateString("en-CA");
-  workoutExercisesContainer.appendChild(createExerciseRow());
-}
-function initProfile(user) {
-    const data = userDoc.data();
-    // Fill Email
-    usernameInput.setAttribute('readonly', true);
-    usernameInput.value = data?.username || user.displayName || '';
-    setTimeout(() => usernameInput.removeAttribute('readonly'), 100);
-    emailInput.value = user.email;
-  
-    if (createdInput && data.createdOn) {
-      createdInput.value = new Date(data.createdOn).toLocaleDateString();
+async function init() {
+  try {
+    await loadCatalogue();
+  } catch (err) {
+    console.error(err);
+    showError("Couldn't load the exercise list.");
+  }
+
+  const setup = { db, uid: auth.currentUser.uid, showError, showSuccess };
+  const getWorkouts = () => state.workouts;
+  const getBody = () => body?.entries() || [];
+  const getLogger = () => logger;
+  const updateToday = () => { home?.refresh(); history?.refresh(); };
+
+  shared = initShared({
+    db,
+    uid: auth.currentUser.uid,
+    getName: () => userDoc?.data()?.username || auth.currentUser.displayName || "Someone",
+    onChange: (code) => {
+      if (activeChallenge?.items && activeChallenge.shareCode === code) renderChallengeGoal();
+      refreshChallenges();
     }
+  });
+  logger = initLogger({
+    ...setup,
+    getWorkouts,
+    getPlanDays: () => train?.planDays() || [],
+    save: saveWorkout,
+    onSaved: (w) => go("historyView", w.date)
+  });
+  train = initTrain({ ...setup, getWorkouts, getLogger, onChange: () => { home?.refresh(); body?.refresh(); } });
+  body = initBody({
+    ...setup,
+    getSettings: () => train.settings(),
+    saveSettings: (change) => train.saveSettings(change),
+    getSex: () => foodState.goals?.sex,
+    onChange: () => { updateToday(); food?.refresh(); }
+  });
+  food = initFood({ ...setup, getWorkouts, getBody, onChange: () => { updateToday(); refreshChallenges(); } });
+  history = initHistory({ ...setup, getWorkouts, getBody, getLogger, remove: (id) => deleteDoc(doc(workoutsRef(), id)) });
+  home = initHome({ getWorkouts, getBody, getLogger, getTrain: () => train });
+
+  onShow((view, detail) => {
+    [home, train, logger, history].forEach((screen) => screen.onView(view, detail));
+    if (view === "foodView") food.showToday();
+    if (view === "homeView") renderHomeChallengeCard();
+  });
 }
+
+function initProfile(user) {
+  const data = userDoc?.data() || {};
+  usernameInput.value = data.username || user.displayName || "";
+  emailInput.value = user.email;
+  if (createdInput && data.createdOn) createdInput.value = new Date(data.createdOn).toLocaleDateString();
+}
+
 onAuthStateChanged(auth, async (user) => {
   if (!user) {
-    window.location.href = 'login.html';
+    window.location.href = "login.html";
     return;
   }
-    initTheme();
-    restoreSessionView(); 
-    init();
-    initData();
-    userDoc = await getDoc(doc(db, 'users', user.uid));
-    await loadChallenges();
-    renderHomeChallengeCard();
-    const savedView = sessionStorage.getItem("activeView");
-    const savedChallengeId = sessionStorage.getItem("activeChallengeId");
+  showSettings();
+  await init();
+  initData();
+  // With no signal these come from the copy on the phone, or not at all
+  try {
+    userDoc = await getDoc(doc(db, "users", user.uid));
+  } catch (err) {
+    console.warn("Profile not available offline", err);
+  }
+  await loadChallenges().catch(console.warn);
 
-    if (savedView === "challengeDetailView" && savedChallengeId) {
-      showPreloader();
-      await openChallengeDetail(savedChallengeId);
-}
+  const openChallenge = sessionStorage.getItem("activeView") === "challengeDetailView" && sessionStorage.getItem("activeChallengeId");
+  // Don't pull someone out of a workout they opened while this was loading
+  if (currentView() === "homeView") go(savedView());
+  if (openChallenge) await openChallengeDetail(openChallenge).catch(console.warn);
 
-
-    initProfile(user)
-    document.body.classList.remove("spa-preload");
-    document.getElementById("preloader").style.display = "none";
-
+  initProfile(user);
+  hidePreloader();
+  if (userDoc?.exists()) registerUsername(user);
 });
+
+/* Lets the app open with no signal */
+if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(console.warn);

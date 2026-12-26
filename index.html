@@ -2,244 +2,160 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
   <title>GymLog</title>
 
   <link rel="icon" href="images/logo2.png" type="image/png">
   <link rel="manifest" href="manifest.json">
-  <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@300;400;500;600&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.0/css/all.min.css" />
+  <link rel="apple-touch-icon" href="images/logo2.png">
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.0/css/all.min.css" crossorigin="anonymous" />
   <script>
-      const theme =
-        localStorage.getItem('gymLog-theme') ||
-        (window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light');
-
-      document.documentElement.setAttribute('data-theme', theme);
-    </script>
+    document.documentElement.setAttribute('data-theme', localStorage.getItem('gymLog-theme') || 'dark');
+  </script>
   <link rel="stylesheet" href="style.css" />
-  <link rel="apple-touch-icon" href="images/gymlog.png">
-  <meta name="theme-color" content="#f91fa2">
-  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+  <link rel="stylesheet" href="workout.css" />
+  <link rel="stylesheet" href="food.css" />
+  <link rel="stylesheet" href="look.css" />
+  <meta name="theme-color" content="#0e0f12">
 </head>
 
 <body class="spa-preload">
   <div id="preloader" class="preloader">
-  <div class="loader-dumbbell">
-  <i class="fa-solid fa-dumbbell"></i>
-</div>
+    <div class="loader-dumbbell"><i class="fa-solid fa-dumbbell"></i></div>
+  </div>
 
-</div>
-
-  <!-- HEADER -->
-  <header class="topbar">
-    <div class="brand">
-      <img id="brandLogo" class="brand-logo" src="images/logo2.png" alt="GymLog logo">
-      <span class="brand-text">GymLog</span>
-    </div>
-
-    <button id="themeToggle" class="theme-toggle">
-    </button>
-    <button id="profileBtn" class="nav-btn icon-button" data-view="profileView">
-          <i class="fa-solid fa-user"></i>
-    </button>
-  </header>
-
-  <!-- MAIN CONTENT -->
   <main class="main">
 
-    <!-- ============ HOME (DEFAULT VIEW) ============ -->
-    <section id="homeView" class="view active view1">
-      <!-- Weekly summary card -->
-      <div class="card home-summary-card">
-        <div class="home-summary-top">
-          <div>
-            <div class="home-week-count">
-              <span>This week: </span>
-              <span id="homeWeekCount" class="num">0</span>
-              <span class="home-week-icon"><i class="fa-solid fa-fire"></i></span>
-            </div>
-            <div class="home-total">
-               Total workouts this month: <span id="homeTotalWorkouts">0</span>
-            </div>
-          </div>
+    <!-- ============ HOME ============ -->
+    <section id="homeView" class="view active">
+      <header class="page-head">
+        <h1 id="homeTitle">Today</h1>
+        <button id="profileBtn" class="round-btn" data-view="profileView" aria-label="Profile and settings"><img src="images/logo2.png" alt=""></button>
+      </header>
+      <div id="weekStrip" class="week-strip" role="group" aria-label="This week"></div>
+      <section id="heroCard" class="hero" aria-label="Today's workout"></section>
+      <section id="homeFood" aria-label="Food today"></section>
+      <section id="homeBody" class="home-line"></section>
 
-        </div>
-
-        <div id="homeBadge" class="home-badge hidden">
-          <span id="homeBadgeText">You’re on fire!</span>
-        </div>
-
-        <div class="home-streak-bar">
-          <div id="homeStreakFill" class="home-streak-fill"></div>
-        </div>
-
-        <div class="home-weekdays" id="homeWeekdays">
-          <!-- Sunday-based indexing -->
-          <div class="home-day"><div class="home-day-dot" data-index="0"></div><span>M</span></div>
-          <div class="home-day"><div class="home-day-dot" data-index="1"></div><span>T</span></div>
-          <div class="home-day"><div class="home-day-dot" data-index="2"></div><span>W</span></div>
-          <div class="home-day"><div class="home-day-dot" data-index="3"></div><span>T</span></div>
-          <div class="home-day"><div class="home-day-dot" data-index="4"></div><span>F</span></div>
-          <div class="home-day"><div class="home-day-dot" data-index="5"></div><span>S</span></div>
-          <div class="home-day"><div class="home-day-dot" data-index="6"></div><span>S</span></div>
-
-        </div>
-      </div>
-
-      <!-- CURRENT CHALLENGE QUICK CARD -->
-      <div id="homeChallengeCard" class="card hidden">
-        <div class="home-card-header">
-          <h2 id="homeChallengeTitle">Today’s Challenge</h2>
-          <button id="openChallengeFromHome" class="icon-button">
-            <i class="fa-solid fa-angle-right"></i>
-          </button>
-        </div>
-
+      <section id="homeChallengeCard" class="home-challenge hidden">
+        <button id="openChallengeFromHome" class="home-row"><h2 id="homeChallengeTitle">Challenge</h2><i class="fa-solid fa-chevron-right" aria-hidden="true"></i></button>
+        <div id="homeChallengeGoal"></div>
         <div id="homeChallengeItemList" class="challenge-item-list"></div>
-      </div>
+      </section>
+    </section>
 
+    <!-- ============ TRAIN ============ -->
+    <section id="trainView" class="view">
+      <header class="page-head">
+        <h1>Train</h1>
+        <span class="head-btns"><button type="button" id="startEmpty" class="outline-btn">Start empty</button><button type="button" id="startList" class="outline-btn">Log as list</button></span>
+      </header>
+      <button type="button" id="trainResume" class="resume" hidden></button>
+      <button type="button" id="findExercise" class="find-btn"><i class="fa-solid fa-magnifying-glass"></i> Find any exercise</button>
+      <div class="sub-head"><h2>My plans</h2><button type="button" id="newPlan" class="link-btn accent">New plan</button></div>
+      <div id="planCard" class="card plan-card"></div>
+      <div id="otherPlans"></div>
+      <div class="sub-head"><h2>Ready-made workouts</h2></div>
+      <div id="readyList" class="ready-list"></div>
+    </section>
 
-      <!-- Split preview (read-only) -->
-      <div class="card">
-        <div class="home-card-header">
-          <h2>Your Split</h2>
-        </div>
-        <p id="noSplitsMessage" class="empty-message" style="display:none;">
-          No active splits yet
-        </p>
-        <div id="homeSplitList" class="split-list"></div>
-      </div>
+    <!-- ============ PLAN EDITOR ============ -->
+    <section id="planView" class="view">
+      <header class="page-head"><button type="button" id="planBack" class="round-btn" aria-label="Back to Train"><i class="fa-solid fa-arrow-left"></i></button><h1 class="grow">Edit plan</h1></header>
+      <div id="planBody"></div>
+    </section>
 
-      <!-- Last 7 days volume chart -->
-      <div class="card">
-        <h2>Last 7 Days Volume</h2>
-        <canvas id="home7DayChart" height="160"></canvas>
+    <!-- ============ DURING A WORKOUT ============ -->
+    <section id="sessionView" class="view">
+      <header class="session-head">
+        <button type="button" id="sessionLeave" class="round-btn" aria-label="Leave this open and go Home"><i class="fa-solid fa-chevron-down"></i></button>
+        <div class="grow"><h1 id="sessionTitle">Workout</h1><p><span id="sessionClock">0:00</span><button type="button" id="sessionCount" class="link-btn">Exercise 1 of 1</button></p></div>
+        <button type="button" id="sessionFinish" class="outline-btn">Finish</button>
+      </header>
+      <div id="sessionBody"></div>
+      <div id="restBar" class="rest-bar" role="timer" aria-label="Rest timer" hidden>
+        <span>Rest</span><strong id="restLeft">1:30</strong>
+        <span class="rest-btns"><button type="button" id="restAdd">+15 s</button><button type="button" id="restSkip">Skip</button></span>
       </div>
     </section>
 
-    <!-- ============ LOG WORKOUT ============ -->
-    <section id="workoutView" class="view view1">
-      <h1>Log Workout</h1>
-      <p class="subtitle">Select a training day and record your session.</p>
-
-      <div class="card">
-        <form id="workoutForm" class="form">
-
-          <label for="workoutDaySelect">Training Day</label>
-          <select id="workoutDaySelect" required>
-            <option value="">Select a day</option>
-          </select>
-
-          <label for="workoutDate">Date</label>
-          <input id="workoutDate" type="date" required />
-
-          <!-- Header row for exercise columns -->
-          <div class="exercise-header-row">
-            <span>Exercise</span>
-            <span>Sets</span>
-            <span>Reps</span>
-            <span>kg</span>
-          </div>
-
-          <div id="workoutExercisesContainer"></div>
-
-          <button type="button" id="addWorkoutExerciseBtn" class="secondary-btn">
-            + Add Exercise
-          </button>
-
-          <div class="total-volume">
-            Total Volume: <span id="totalVolume">0</span> kg
-          </div>
-
-          <button type="submit" class="primary-btn full-width">
-            Save Workout
-          </button>
-        </form>
+    <!-- ============ LOG AS A LIST ============ -->
+    <section id="logView" class="view">
+      <header class="page-head"><button type="button" id="logLeave" class="round-btn" aria-label="Close"><i class="fa-solid fa-xmark"></i></button><h1 id="logTitle" class="grow">Log workout</h1></header>
+      <div class="log-top">
+        <select id="logDay" aria-label="Workout"></select>
+        <input id="logDate" type="date" aria-label="Date" />
       </div>
+      <button type="button" id="logFill" class="link-btn accent" hidden>Fill in last time's numbers</button>
+      <div id="logItems"></div>
+      <button type="button" id="logAdd" class="link-btn accent">Add exercise</button>
+      <div class="log-save"><p id="logTotal"></p><button type="button" id="logSave" class="primary-btn full-width">Save workout</button></div>
     </section>
 
-    <!-- ============ SPLIT VIEW ============ -->
-    <section id="splitView" class="view ">
-      <h1>Workout Split</h1>
-      <p class="subtitle">Create your training days and assign exercises.</p>
-
-      <div class="grid-2">
-        <!-- Add Day -->
-        <div class="split-card">
-          <h2>Add Workout Day</h2>
-          <form id="addDayForm" class="form">
-            <label for="dayName">Day Name</label>
-            <input id="dayName" type="text" placeholder="Push, Legs, Full Body..." required />
-            <button type="submit" class="primary-btn">Add Day</button>
-          </form>
-        </div>
-
-        <!-- Add Exercise to Day -->
-        <div class="split-card">
-          <h2>Add Exercise</h2>
-          <form id="addExerciseForm" class="form">
-            <label for="exerciseDaySelect">Day</label>
-            <select id="exerciseDaySelect" required>
-              <option value="">Select day</option>
-            </select>
-
-            <label for="exerciseName">Exercise Name</label>
-            <input id="exerciseName" type="text" placeholder="Bench Press" required />
-
-            <button type="submit" class="secondary-btn">Add Exercise</button>
-          </form>
-        </div>
+    <!-- ============ FOOD ============ -->
+    <section id="foodView" class="view">
+      <div class="food-day">
+        <button type="button" id="foodPrev" class="icon-button" aria-label="Previous day"><i class="fa-solid fa-chevron-left"></i></button>
+        <h1 id="foodDate">Today</h1>
+        <button type="button" id="foodNext" class="icon-button" aria-label="Next day"><i class="fa-solid fa-chevron-right"></i></button>
       </div>
-
-      <h2 class="section-heading">Your Split</h2>
-      <div id="splitList" class="split-list"></div>
+      <div id="foodSummary" class="card"></div>
+      <div id="foodMeals"></div>
+      <p class="food-credit">Basic foods from the USDA. Packaged foods from <a href="https://world.openfoodfacts.org" target="_blank" rel="noopener">Open Food Facts</a>, under the Open Database License.</p>
     </section>
 
     <!-- ============ HISTORY ============ -->
     <section id="historyView" class="view">
-      <div class="history-header">
-        <h1>History</h1>
-        <button id="historyEditBtn" class="history-edit-btn">
-          <i class="fa-solid fa-pen"></i>
-        </button>
+      <h1 class="sr-only">History</h1>
+      <div id="historyTabs" class="segments" role="group" aria-label="History">
+        <button type="button" data-tab="calendar" aria-pressed="true">Calendar</button>
+        <button type="button" data-tab="body" aria-pressed="false">Body</button>
+        <button type="button" data-tab="lifts" aria-pressed="false">Lifts</button>
       </div>
-      <p class="subtitle">Overview of your logged workouts.</p>
 
-      <div id="historyCardList" class="history-card-list"></div>
-
-    </section>
-
-    <!-- ============ PROGRESS ============ -->
-    <section id="progressView" class="view">
-      <h1>Progress</h1>
-      <p class="subtitle">Monthly streak and weekly workout trend.</p>
-
-      <div class="grid-2">
-        <!-- Streak Calendar -->
-        <div class="split-card">
-          <h2>This Month</h2>
-          <p id="streakSummary" class="streak-summary"></p>
-          <div id="streakCalendar" class="calendar"></div>
+      <div id="calendarPane">
+        <div id="calendarMode" class="chip-row"><button type="button" class="chip" data-mode="calendar" aria-pressed="true">Month</button><button type="button" class="chip" data-mode="list" aria-pressed="false">List</button></div>
+        <div id="calendarPart">
+          <div class="month-head"><div><h2 id="monthName"></h2><p id="monthCount"></p></div>
+            <span><button type="button" id="monthPrev" class="round-btn" aria-label="Previous month"><i class="fa-solid fa-chevron-left"></i></button><button type="button" id="monthNext" class="round-btn" aria-label="Next month"><i class="fa-solid fa-chevron-right"></i></button></span></div>
+          <div id="calendarGrid" class="month"></div>
+          <div id="dayPanel" class="card day-panel"></div>
         </div>
+        <div id="listPart" hidden><div id="pastList"></div><button type="button" id="pastMore" class="outline-btn full-width">Show more</button></div>
+      </div>
 
-        <!-- Weekly Trend -->
-        <div class="split-card">
-          <div class="home-chart-header">
-            <h2>Weekly Trend</h2>
-            <div class="home-chart-toggle">
-              <button class="home-toggle-btn active" data-mode="count">Workouts</button>
-              <button class="home-toggle-btn" data-mode="volume">Volume</button>
-            </div>
+      <div id="bodyView" hidden>
+        <form id="bodyForm" class="card body-form">
+          <h2>Log it</h2>
+          <label>Date<input type="date" name="date" required /></label>
+          <div class="three">
+            <label>Weight (<span data-body-unit>kg</span>)<input type="number" inputmode="decimal" step="any" min="0" name="weight" placeholder="–" /></label>
+            <label>Body fat (%)<input type="number" inputmode="decimal" step="any" min="0" name="fat" placeholder="–" /></label>
+            <label>Waist (cm)<input type="number" inputmode="decimal" step="any" min="0" name="waist" placeholder="–" /></label>
           </div>
-          <canvas id="weeklyChart" height="220"></canvas>
-        </div>
+          <button type="submit" class="primary-btn full-width">Save</button>
+        </form>
+        <div id="bodyStats" class="stats"></div>
+        <div id="bodyTabs" class="chip-row"></div>
+        <div id="bodyChart"></div>
+        <button type="button" id="fatTarget" class="link-btn"></button>
+        <div id="bodyList"></div>
+      </div>
+
+      <div id="liftsPane" hidden>
+        <h2>Last 12 weeks</h2>
+        <div id="trendTabs" class="chip-row"></div>
+        <div id="trendChart"></div>
+        <h2>Your exercises</h2>
+        <input id="liftSearch" type="search" placeholder="Search what you've done" aria-label="Search your exercises" autocomplete="off">
+        <div id="liftList"></div>
       </div>
     </section>
 
-    
     <section id="ChallengeView" class="view">
       <h1>Challenges</h1>
       <p class="subtitle">Keep track of past, current and upcoming challenges!</p>
+      <button type="button" id="joinChallengeBtn" class="page-link"><i class="fa-solid fa-user-plus"></i> Join with a code</button>
 
       <div class="challengelist">
       <section id="challengeList" class="challenge-list"></section>
@@ -269,6 +185,9 @@
       <i class="fa-solid fa-calendar"></i>
     </button>
   </div>
+
+  <!-- Goal and leaderboard -->
+  <div id="challengeGoal" class="card hidden"></div>
 
   <!-- Day Progress Strip -->
   <div id="challengeDayStrip" class="challenge-day-strip"></div>
@@ -319,8 +238,11 @@
 
 
     <section id="profileView" class="view">
-      <h1>Personal Info</h1>
-      <br>
+      <header class="page-head"><button type="button" class="round-btn" data-view="homeView" aria-label="Back to Home"><i class="fa-solid fa-arrow-left"></i></button><h1 class="grow">Profile</h1></header>
+      <h2>Settings</h2>
+      <div class="setting"><span>Weights in</span><div class="unit-toggle" role="group" aria-label="Weight unit"><button type="button" data-unit="kg">kg</button><button type="button" data-unit="lb">lb</button></div></div>
+      <div class="setting"><span>Look</span><div class="unit-toggle" role="group" aria-label="Look"><button type="button" data-theme-set="dark">Dark</button><button type="button" data-theme-set="light">Light</button></div></div>
+      <h2>Account</h2>
       <!-- Username -->
       <label class="profile-label">Username</label>
       <input id="profileName" class="pro-input" type="text" placeholder="Your username" autocomplete="off" />
@@ -354,55 +276,13 @@
   </main>
 
   <!-- BOTTOM NAV -->
-  <nav class="bottom-nav">
-    <button class="nav-btn active" data-view="homeView">
-      <i class="fa-solid fa-house"></i>
-      <span>Home</span>
-    </button>
-
-    <button class="nav-btn" data-view="workoutView">
-      <i class="fa-solid fa-dumbbell"></i>
-      <span>Workout</span>
-    </button>
-
-    <button class="nav-btn" data-view="splitView">
-      <i class="fa-solid fa-table-cells-large"></i>
-      <span>Split</span>
-    </button>
-
-    <button class="nav-btn" data-view="historyView">
-      <i class="fa-solid fa-clock-rotate-left"></i>
-      <span>History</span>
-    </button>
-
-    <button class="nav-btn" data-view="progressView">
-      <i class="fa-solid fa-chart-column"></i>
-      <span>Progress</span>
-    </button>
-
-    <button class="nav-btn" data-view="ChallengeView">
-      <i class="fa-solid fa-bullseye"></i>
-      <span>Challenge</span>
-    </button>
+  <nav class="bottom-nav" aria-label="Main">
+    <button class="nav-btn" data-view="homeView"><i class="fa-solid fa-house"></i><span>Home</span></button>
+    <button class="nav-btn" data-view="trainView"><i class="fa-solid fa-dumbbell"></i><span>Train</span></button>
+    <button class="nav-btn" data-view="foodView"><i class="fa-solid fa-utensils"></i><span>Food</span></button>
+    <button class="nav-btn" data-view="historyView"><i class="fa-solid fa-calendar-check"></i><span>History</span></button>
+    <button class="nav-btn" data-view="ChallengeView"><i class="fa-solid fa-trophy"></i><span>Challenges</span></button>
   </nav>
-
-  <!-- EDIT SPLIT MODAL -->
-  <div id="editModal" class="modal hidden">
-    <div class="modal-content">
-      <h2>Edit Split Day</h2>
-
-      <label for="editDayName">Day Name</label>
-      <input id="editDayName" type="text" />
-
-      <label>Exercises</label>
-      <div id="editExerciseList"></div>
-
-      <div class="modal-actions">
-        <button id="saveSplitChanges" class="primary-btn">Save</button>
-        <button id="cancelEditSplit" class="secondary-btn">Cancel</button>
-      </div>
-    </div>
-  </div>
 
       <!-- CHANGE PASSWORD MODAL -->
     <div id="passwordModal" class="modal hidden">
@@ -480,6 +360,23 @@
           <input type="date" id="challengeEnd" class="input" required>
         </label>
 
+        <label class="field-label">
+          Goal
+          <select id="challengeMetric" class="input">
+            <option value="">No goal, just a daily checklist</option>
+            <option value="trained">Days trained</option>
+            <option value="cardio">Cardio minutes</option>
+            <option value="distance">Distance covered (km)</option>
+            <option value="protein">Days hitting my protein target</option>
+            <option value="foodlog">Days food logged</option>
+          </select>
+        </label>
+
+        <label class="field-label hidden" id="challengeTargetRow">
+          Target for the whole challenge
+          <input type="number" inputmode="decimal" min="1" step="any" id="challengeTarget" class="input">
+        </label>
+
 
         <div class="modal-footer">
           <button type="button" id="deleteChallengeBtn" class="btn-outline hidden">
@@ -531,6 +428,16 @@
           type="text"
           placeholder="e.g. Drink 2L water"
         />
+      </label>
+      <label class="field-label">
+        Ticked off
+        <select id="challengeItemAuto" class="input">
+          <option value="">By me</option>
+          <option value="trained">When I log a workout</option>
+          <option value="cardio">When I log cardio</option>
+          <option value="protein">When I hit my protein target</option>
+          <option value="foodlog">When I log food</option>
+        </select>
       </label>
     </div>
 

@@ -11,11 +11,8 @@ import {
 import {
   getFirestore,
   doc,
+  getDoc,
   setDoc,
-  collection,
-  query,
-  where,
-  getDocs,
 } from "https://www.gstatic.com/firebasejs/10.13.1/firebase-firestore.js";
 
 
@@ -96,10 +93,9 @@ form.addEventListener('submit', async (e) => {
   }
 
   try {
-    const q = query(collection(db, 'users'), where('username', '==', username));
-    const snap = await getDocs(q);
+    const snap = await getDoc(doc(db, 'usernames', username));
 
-    if (!snap.empty) {
+    if (snap.exists()) {
       showFieldError(usernameInput, 'Username already taken');
       return;
     }
@@ -132,6 +128,8 @@ form.addEventListener('submit', async (e) => {
       email,
       createdOn: new Date().toISOString(),
     });
+
+    await setDoc(doc(db, 'usernames', username), { uid: userCred.user.uid, email });
 
     window.location.href = 'index.html';
   } catch (error) {

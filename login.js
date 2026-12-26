@@ -14,6 +14,8 @@ import {
   query,
   where,
   getDocs,
+  getDoc,
+  doc,
 } from "https://www.gstatic.com/firebasejs/10.13.1/firebase-firestore.js";
 
 const firebaseConfig = {
@@ -97,6 +99,22 @@ sendResetBtn.addEventListener("click", async () => {
   }
 });
 
+async function emailFor(username) {
+  try {
+    const snap = await getDoc(doc(db, 'usernames', username));
+    if (snap.exists()) return snap.data().email;
+  } catch (e) {
+    console.warn(e); // new rules not published yet
+  }
+  try {
+    // Older accounts, until they've opened the new version once
+    const snap = await getDocs(query(collection(db, 'users'), where('username', '==', username)));
+    return snap.empty ? null : snap.docs[0].data().email;
+  } catch (e) {
+    return null;
+  }
+}
+
 // ---------------------------
 // LOGIN SUBMIT
 // ---------------------------
@@ -111,21 +129,17 @@ form.addEventListener('submit', async (e) => {
   try {
     // If user typed username instead of email → fetch email
     if (!input.includes('@')) {
-      const q = query(collection(db, 'users'), where('username', '==', input));
-      const snap = await getDocs(q);
-
-      if (snap.empty) {
-        throw new Error('No such username');
-      }
-
-      emailToUse = snap.docs[0].data().email;
+      emailToUse = await emailFor(input);
+      if (!emailToUse) throw new Error('No such username');
     }
 
     await signInWithEmailAndPassword(auth, emailToUse, password);
     window.location.href = 'index.html';
   } catch (error) {
     console.log(error);
-    err.textContent = 'Incorrect email/username or password.';
+    err.textContent = input.includes('@')
+      ? 'Incorrect email or password.'
+      : 'Incorrect username or password. If you\'re sure it\'s right, try your email instead.';
     err.classList.remove('hidden');
   }
 });

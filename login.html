@@ -7,22 +7,12 @@
 
     <!-- Theme sync with main app -->
     <script>
-      const theme =
-        localStorage.getItem('gymLog-theme') ||
-        (window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light');
-
-      document.documentElement.setAttribute('data-theme', theme);
+      document.documentElement.setAttribute('data-theme', localStorage.getItem('gymLog-theme') || 'dark');
     </script>
 
     <link rel="stylesheet" href="style.css" />
+    <link rel="stylesheet" href="look.css" />
     <link rel="icon" type="image/png" href="images/logo2.png" />
-
-    <link rel="preconnect" href="https://fonts.googleapis.com" />
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-    <link
-      href="https://fonts.googleapis.com/css2?family=Nunito:wght@400;600;700;800&display=swap"
-      rel="stylesheet"
-    />
 
     <link
       rel="stylesheet"
