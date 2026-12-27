@@ -100,6 +100,7 @@
         <button type="button" id="foodNext" class="icon-button" aria-label="Next day"><i class="fa-solid fa-chevron-right"></i></button>
       </div>
       <div id="foodSummary" class="card"></div>
+      <div id="foodWeek" class="card" hidden></div>
       <div id="foodMeals"></div>
       <p class="food-credit">Basic foods from the USDA. Packaged foods from <a href="https://world.openfoodfacts.org" target="_blank" rel="noopener">Open Food Facts</a>, under the Open Database License.</p>
     </section>
@@ -109,6 +110,7 @@
       <h1 class="sr-only">History</h1>
       <div id="historyTabs" class="segments" role="group" aria-label="History">
         <button type="button" data-tab="calendar" aria-pressed="true">Calendar</button>
+        <button type="button" data-tab="food" aria-pressed="false">Food</button>
         <button type="button" data-tab="body" aria-pressed="false">Body</button>
         <button type="button" data-tab="lifts" aria-pressed="false">Lifts</button>
       </div>
@@ -141,6 +143,8 @@
         <button type="button" id="fatTarget" class="link-btn"></button>
         <div id="bodyList"></div>
       </div>
+
+      <div id="foodPane" hidden></div>
 
       <div id="liftsPane" hidden>
         <h2>Last 12 weeks</h2>

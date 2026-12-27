@@ -43,6 +43,7 @@ There's no build step. In VS Code, install the **Live Server** extension, right-
 - `nav.js`: moving between screens
 - `home.js`, `train.js` (plans, ready-made workouts), `logger.js` (guided workout and list), `history.js` (calendar, lifts), `body.js` (weight, body fat, waist), `food.js`, `goals.js` (challenge goals and sharing)
 - `workout.js`, `nutrition.js`, `dates.js`: the sums, with no screen code
+- `foodweek.js`: weekly food averages, on the Food tab and in History
 - `exercises.js`: exercise list, search, how-to screen. `ready.js`: the ready-made workouts
 - `look.css`: colours, fonts and layout. Loaded last, so change the look here
 - `sw.js`: keeps a copy on the phone for offline. **If you add a new file, add it to the list in here**

@@ -194,7 +194,7 @@ button.home-row { width: 100%; background: none; border: 0; padding: 0; min-heig
 .records h3 { margin: 0 0 .3rem; font-size: 1.5rem; } .records p { display: flex; justify-content: space-between; gap: .8rem; margin: .25rem 0; color: var(--text-main); }
 
 /* History */
-.segments { display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px; padding: 4px; border-radius: 17px; background: var(--card); }
+.segments { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 4px; padding: 4px; border-radius: 17px; background: var(--card); }
 .segments button { min-height: 44px; border: 0; border-radius: 13px; background: none; color: var(--text-muted); font-weight: 600; font-size: 1rem; }
 .segments [aria-pressed="true"] { background: var(--theme); color: var(--on-theme); }
 .month-head { display: flex; justify-content: space-between; align-items: center; } .month-head h2 { font-size: 2rem; } .month-head p { margin: .1rem 0 0; color: var(--text-muted); } .month-head > span { display: flex; gap: .4rem; }
@@ -212,7 +212,12 @@ button.home-row { width: 100%; background: none; border: 0; padding: 0; min-heig
 #liftsPane h2 { margin-top: 1.3rem; } #liftSearch { margin-top: .7rem; }
 .chart { width: 100%; display: block; margin: .6rem 0; } .chart text { fill: var(--text-muted); font: 500 11.5px "Barlow", sans-serif; }
 .chart .grid { stroke: var(--border); fill: none; } .chart .ln { stroke: var(--theme); stroke-width: 3; fill: none; stroke-linejoin: round; stroke-linecap: round; }
-.chart .dot, .chart .bar { fill: var(--theme); } .chart .soft { fill: var(--text-muted); } .chart .band { fill: var(--theme); opacity: .18; }
+.chart .dot, .chart .bar { fill: var(--theme); } .chart .pale { opacity: .35; } .chart .goal { stroke: var(--text-main); stroke-width: 1.5; stroke-dasharray: 5 4; fill: none; }
+#foodPane { padding-top: 1.1rem; } #foodWeek .stats { margin: .7rem 0 0; } #foodWeek .stats strong { font-size: 1.5rem; }
+.week-top { display: flex; justify-content: space-between; align-items: center; } .week-top h2 { margin: 0; } .week-top .link-btn { margin: 0; }
+.avg { margin: .3rem 0 0; font-size: 1.05rem; } .avg strong { font: 700 2.4rem/1 var(--big); }
+.food-day-row { display: flex; align-items: center; justify-content: space-between; gap: .8rem; border-bottom: 1px solid var(--border); } .food-day-row > button:first-child { flex: 1; min-height: 58px; padding: .4rem 0; border: 0; background: none; color: inherit; font: inherit; text-align: left; } .food-day-row small { display: block; color: var(--text-muted); font-size: .95rem; } .food-day-row strong { font-weight: 600; } .food-day-row.skipped > button:first-child { opacity: .5; } .food-day-row .link-btn { margin: 0; min-height: 44px; white-space: nowrap; }
+.chart .soft { fill: var(--text-muted); } .chart .band { fill: var(--theme); opacity: .18; }
 .past { display: flex; justify-content: space-between; gap: 1rem; margin: 0; padding: .5rem 0; border-top: 1px solid var(--border); } .past span:first-child { color: var(--text-muted); flex: none; } .past span + span { text-align: right; }
 .best { margin: 0; color: var(--text-muted); } .best strong { color: var(--text-main); }
 .body-form { display: block; margin-top: 1rem; } .body-form h2 { margin-bottom: .6rem; }

@@ -8,6 +8,7 @@ import {
   collection, doc, addDoc, setDoc, updateDoc, deleteDoc, onSnapshot, query, where, orderBy, arrayUnion, serverTimestamp,
 } from "https://www.gstatic.com/firebasejs/10.13.1/firebase-firestore.js";
 import { esc, openSheet } from "./exercises.js";
+import { weekCard } from "./foodweek.js";
 import { ACTIVITY, MIN_KCAL, NUTRIENTS, amounts, looksWrong, suggestTargets, sum, workoutBurn } from "./nutrition.js";
 import { fromKg, getUnit, toKg } from "./workout.js";
 
@@ -166,6 +167,10 @@ export function initFood({ db, uid, getWorkouts, getBody, showError, showSuccess
       </div>
       ${g ? `<button type="button" class="link-btn" data-goals>Change targets</button>` : ""}
       ${burned ? `<p class="food-note">Workout calories are a rough guess, so they aren't added to what's left.</p>` : ""}`;
+
+    const week = weekCard(foodState.days, g);
+    $("foodWeek").innerHTML = week;
+    $("foodWeek").hidden = !week;
 
     $("foodMeals").innerHTML = MEALS.map((meal) => {
       const list = items.filter((i) => i.meal === meal);
@@ -535,5 +540,8 @@ export function initFood({ db, uid, getWorkouts, getBody, showError, showSuccess
   onSnapshot(collection(db, ...path("foods")), (snap) => { foodState.own = snap.docs.map((d) => ({ id: d.id, ...d.data() })); }, console.error);
 
   render();
-  return { refresh: render, ready: () => loaded && goalsLoaded, showToday() { day = dayKey(); render(); } };
+  /* Leave a half-logged day out of the averages, or put it back */
+  const skipDay = (key) => updateDoc(doc(db, ...path("foodDays", key)), { skip: !foodState.days.get(key)?.skip }).catch(failed("Couldn't save that change."));
+
+  return { skipDay, refresh: render, ready: () => loaded && goalsLoaded, showToday() { day = dayKey(); render(); } };
 }

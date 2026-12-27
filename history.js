@@ -8,6 +8,7 @@ import { dayKey, fromKey, monday, shift, show, weekday } from "./dates.js";
 import { sum } from "./nutrition.js";
 import { drawBars, drawLine } from "./chart.js";
 import { foodState } from "./food.js";
+import { weekPage } from "./foodweek.js";
 import { currentView } from "./nav.js";
 
 const $ = (id) => document.getElementById(id);
@@ -28,8 +29,9 @@ function liftHtml(workouts, name, id) {
     ${all.slice(-8).reverse().map((x) => `<p class="past"><span>${show(x.date)}</span><span>${esc(describeExercise(x.e))}</span></p>`).join("")}`;
 }
 
-export function initHistory({ db, uid, getWorkouts, getBody, getLogger, remove, showError }) {
+export function initHistory({ db, uid, getWorkouts, getBody, getLogger, getFood, remove, showError }) {
   let tab = "calendar", month = dayKey().slice(0, 7), day = dayKey(), asList = false, shown = PAGE, trend = "count", liftQuery = "";
+  let foodWeek = monday(dayKey()), nutrient = "kcal";
   const oldFood = new Map(); // days further back than the food log keeps loaded
   setHistoryHtml((name, id) => liftHtml(getWorkouts(), name, id));
 
@@ -38,6 +40,7 @@ export function initHistory({ db, uid, getWorkouts, getBody, getLogger, remove, 
     document.querySelectorAll("#historyTabs button").forEach((b) => b.setAttribute("aria-pressed", b.dataset.tab === t));
     $("calendarPane").hidden = t !== "calendar";
     $("bodyView").hidden = t !== "body";
+    $("foodPane").hidden = t !== "food";
     $("liftsPane").hidden = t !== "lifts";
     render();
   }
@@ -140,6 +143,11 @@ export function initHistory({ db, uid, getWorkouts, getBody, getLogger, remove, 
       document.querySelectorAll("#calendarMode button").forEach((b) => b.setAttribute("aria-pressed", (b.dataset.mode === "list") === asList));
       if (asList) renderList(); else { renderCalendar(); renderDay(); }
     } else if (tab === "lifts") renderLifts();
+    else if (tab === "food") renderFood();
+  }
+
+  function renderFood() {
+    $("foodPane").innerHTML = weekPage({ log: foodState.days, goals: foodState.goals, body: getBody(), week: foodWeek, nutrient, first: shift(dayKey(), -119) });
   }
 
   $("historyView").addEventListener("click", (e) => {
@@ -154,6 +162,10 @@ export function initHistory({ db, uid, getWorkouts, getBody, getLogger, remove, 
       month = dayKey(m).slice(0, 7);
       renderCalendar();
     } else if (d.day) { day = d.day; renderCalendar(); renderDay(); }
+    else if (d.foodweek) { foodWeek = shift(foodWeek, 7 * d.foodweek); renderFood(); }
+    else if (d.nutrient) { nutrient = d.nutrient; renderFood(); }
+    else if (d.seeday) openDay(d.seeday);
+    else if (d.skipday) getFood().skipDay(d.skipday);
     else if (d.trend) { trend = d.trend; renderLifts(); }
     else if (d.ex) openDemo(d.ex, d.exid || undefined);
     else if (b.id === "pastMore") { shown += PAGE; renderList(); }
@@ -168,7 +180,8 @@ export function initHistory({ db, uid, getWorkouts, getBody, getLogger, remove, 
   return {
     onView(view, detail) {
       if (view !== "historyView") return;
-      if (detail === "body" || detail === "lifts") setTab(detail);
+      if (detail === "food") foodWeek = monday(shift(dayKey(), -1)); // on a Monday, that's last week
+      if (["body", "lifts", "food"].includes(detail)) setTab(detail);
       else if (/^\d{4}-/.test(detail || "")) openDay(detail);
       else render();
     },

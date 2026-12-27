@@ -14,7 +14,7 @@ const APP = [
   "./", "index.html", "login.html", "login.js", "signup.html", "signup.js", "manifest.json",
   "style.css", "workout.css", "food.css", "look.css",
   "app.js", "nav.js", "dates.js", "chart.js", "exercises.js", "workout.js", "logger.js", "train.js", "ready.js",
-  "home.js", "history.js", "food.js", "nutrition.js", "body.js", "goals.js",
+  "home.js", "history.js", "food.js", "foodweek.js", "nutrition.js", "body.js", "goals.js",
   "data/exercises.json", "data/exercise-steps.json", "data/foods.json", "images/logo2.png",
   "fonts/barlow-latin-400-normal.woff2", "fonts/barlow-latin-500-normal.woff2", "fonts/barlow-latin-600-normal.woff2",
   "fonts/barlow-condensed-latin-700-normal.woff2",

@@ -1469,8 +1469,8 @@ async function init() {
     getSex: () => foodState.goals?.sex,
     onChange: () => { updateToday(); food?.refresh(); }
   });
-  food = initFood({ ...setup, getWorkouts, getBody, onChange: () => { updateToday(); refreshChallenges(); } });
-  history = initHistory({ ...setup, getWorkouts, getBody, getLogger, remove: (id) => deleteDoc(doc(workoutsRef(), id)) });
+  food = initFood({ ...setup, getWorkouts, getBody, onChange: () => { updateToday(); refreshChallenges(); history?.refresh(); } });
+  history = initHistory({ ...setup, getWorkouts, getBody, getLogger, getFood: () => food, remove: (id) => deleteDoc(doc(workoutsRef(), id)) });
   home = initHome({ getWorkouts, getBody, getLogger, getTrain: () => train });
 
   onShow((view, detail) => {

@@ -25,10 +25,14 @@ export function drawLine({ label, points, line = null, band = null, unit = "" })
     <text x="${L}" y="${H - 5}">${show(points[0].x)}</text><text x="${W - R}" y="${H - 5}" text-anchor="end">${show(points.at(-1).x)}</text></svg>`;
 }
 
-export function drawBars({ label, bars, unit = "" }) {
-  const max = Math.max(...bars.map((b) => b.y), 1), step = (W - R) / bars.length;
+/* goal: a dashed line. each: a name under every bar. soft: a paler bar */
+export function drawBars({ label, bars, unit = "", goal = 0, each = false }) {
+  const max = Math.max(...bars.map((b) => b.y), goal ? goal * 1.1 : 1), step = (W - R) / bars.length;
+  const gy = Number((H - B - (goal / max) * (H - T - B)).toFixed(1)), clash = goal && Math.abs(gy - T) < 14;
   return `<svg class="chart" viewBox="0 0 ${W} ${H}" role="img" aria-label="${label}: ${bars.map((b) => `${b.x} ${nice(b.y)}`).join(", ")}">
-    <path class="grid" d="M0 ${T}H${W - R}M0 ${H - B}H${W - R}"/><text x="${W}" y="${T + 4}" text-anchor="end">${nice(max)}${unit}</text>
-    ${bars.map((b, i) => { const h = (b.y / max) * (H - T - B); return `<rect class="bar" x="${(i * step + 3).toFixed(1)}" y="${(H - B - h).toFixed(1)}" width="${(step - 6).toFixed(1)}" height="${h.toFixed(1)}" rx="3"/>`; }).join("")}
-    <text x="0" y="${H - 5}">${bars[0].x}</text><text x="${W - R}" y="${H - 5}" text-anchor="end">${bars.at(-1).x}</text></svg>`;
+    <path class="grid" d="M0 ${T}H${W - R}M0 ${H - B}H${W - R}"/>${clash ? "" : `<text x="${W}" y="${T + 4}" text-anchor="end">${nice(max)}${unit}</text>`}
+    ${bars.map((b, i) => { const h = (b.y / max) * (H - T - B); return `<rect class="bar${b.soft ? " pale" : ""}" x="${(i * step + 3).toFixed(1)}" y="${(H - B - h).toFixed(1)}" width="${(step - 6).toFixed(1)}" height="${h.toFixed(1)}" rx="3"/>`; }).join("")}
+    ${goal ? `<path class="goal" d="M0 ${gy}H${W - R}"/><text x="${W}" y="${gy + 4}" text-anchor="end">${nice(goal)}${unit}</text>` : ""}
+    ${each ? bars.map((b, i) => `<text x="${((i + 0.5) * step).toFixed(1)}" y="${H - 5}" text-anchor="middle">${b.x}</text>`).join("")
+      : `<text x="0" y="${H - 5}">${bars[0].x}</text><text x="${W - R}" y="${H - 5}" text-anchor="end">${bars.at(-1).x}</text>`}</svg>`;
 }
