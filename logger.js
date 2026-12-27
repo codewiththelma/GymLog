@@ -199,6 +199,8 @@ export function initLogger({ uid, getWorkouts, getPlanDays, save, showError, sho
     return ["Exercise", "Sets", item.type === "timed" ? "Secs" : "Reps", item.type === "weight" ? getUnit() : `+ ${getUnit()}`];
   }
 
+  const perSet = (item) => item.open !== false || !sameSets(item);
+
   function lineBoxes(item, k) {
     if (item.type === "cardio") {
       const last = model.lastTime(item, cur().editId)?.entry;
@@ -230,9 +232,10 @@ export function initLogger({ uid, getWorkouts, getPlanDays, save, showError, sho
     $("logItems").innerHTML = d.items.map((item, k) => {
       const ex = findExercise(item.name, item.id);
       const h = headFor(item).join("|");
-      const top = h === head ? "" : `<div class="line-head" aria-hidden="true">${headFor(item).map((x) => `<span>${esc(x)}</span>`).join("")}</div>`;
-      head = h;
-      const open = item.open || (item.type !== "cardio" && !sameSets(item)) || (item.type === "cardio" && cardioFields(item).slice(3).some((f) => item.cardio[f]));
+      // Every set gets its own row, unless you've chosen one line for this exercise
+      const open = item.type === "cardio" ? item.open || cardioFields(item).slice(3).some((f) => item.cardio[f]) : perSet(item);
+      const top = h === head || (open && item.type !== "cardio") ? "" : `<div class="line-head" aria-hidden="true">${headFor(item).map((x) => `<span>${esc(x)}</span>`).join("")}</div>`;
+      head = open && item.type !== "cardio" ? "" : h;
       const name = `<button type="button" class="line-name" data-act="menu" data-k="${k}">${esc(ex?.n || item.name)}&nbsp;<i class="fa-solid fa-ellipsis" aria-hidden="true"></i></button>`;
       return `${top}<div class="line${open ? " open" : ""}" data-item="${k}">${name}${open
         ? `<div class="line-sets">${item.type === "cardio" ? `<div class="cardio-grid">${cardioBoxes(item, k, cardioFields(item))}</div>` : setRows(item, k, false)}</div>`
@@ -297,19 +300,22 @@ export function initLogger({ uid, getWorkouts, getPlanDays, save, showError, sho
     const s = item.sets[i], h = model.hint(item, i);
     if (s.w === "" && h.kg != null && setDone(item, s)) applyWeight(s, String(fromKg(h.kg)));
   }
-  function onChange(e) {
-    const t = e.target, item = cur()?.items[t.dataset.k];
-    if (!item) return;
-    if (t.dataset.f === "r" || t.dataset.f === "s") {
-      const i = Number(t.dataset.i), row = t.closest(".set-row");
+  /* Fill in grey numbers once you've left that set. Not while you're moving to the
+     next box in it, or what you type would be added onto the old number. */
+  function onLeave(e) {
+    const t = e.target, item = cur()?.items[t.dataset?.k];
+    if (!item || !t.matches("input")) return;
+    const box = t.closest(".set-row, .line");
+    if (e.relatedTarget?.matches?.("input") && box?.contains(e.relatedTarget)) return;
+    if (t.dataset.f) {
+      const i = Number(t.dataset.i);
       fillWeight(item, i);
-      row.querySelector('[data-f="w"]').value = item.sets[i].w;
+      box.querySelector('[data-f="w"]').value = item.sets[i].w;
     } else if (t.dataset.l) {
       fillLine(item);
-      const line = t.closest(".line");
-      line.querySelector('[data-l="n"]').value = item.counted || item.sets.some(touched) ? item.sets.length : "";
-      line.querySelector('[data-l="w"]').value = item.sets[0].w;
-      const a = line.querySelector('[data-l="r"],[data-l="s"]');
+      box.querySelector('[data-l="n"]').value = item.counted || item.sets.some(touched) ? item.sets.length : "";
+      box.querySelector('[data-l="w"]').value = item.sets[0].w;
+      const a = box.querySelector('[data-l="r"],[data-l="s"]');
       a.value = item.sets[0][a.dataset.l];
     } else return;
     totals();
@@ -317,6 +323,7 @@ export function initLogger({ uid, getWorkouts, getPlanDays, save, showError, sho
   }
   /* One line: fill what's still empty from last time */
   function fillLine(item) {
+    if (!item.counted && !item.sets.some(touched)) return;
     const f = item.type === "timed" ? "s" : "r";
     const h = model.hint({ ...item, sets: [emptySet()] }, 0);
     item.sets.forEach((s) => {
@@ -367,19 +374,21 @@ export function initLogger({ uid, getWorkouts, getPlanDays, save, showError, sho
   }
   ["sessionView", "logView"].forEach((id) => {
     $(id).addEventListener("input", onInput);
-    $(id).addEventListener("change", onChange);
+    $(id).addEventListener("focusout", onLeave);
+    // Tapping a box picks up the whole number, so typing replaces it
+    $(id).addEventListener("focusin", (e) => { if (e.target.matches("input[type=number]")) e.target.select(); });
     $(id).addEventListener("click", onClick);
   });
 
   function openMenu(k) {
     const d = cur(), item = d.items[k];
     const list = currentView() === "logView" && item.type !== "cardio";
-    const isOpen = item.open || !sameSets(item);
+    const isOpen = perSet(item);
     const { el, close } = openSheet(`
       <div class="sheet-head"><h2>${esc(findExercise(item.name, item.id)?.n || item.name)}</h2><button type="button" class="icon-button" data-close aria-label="Close"><i class="fa-solid fa-xmark"></i></button></div>
       <div class="sheet-body menu-list">
-        ${list && !isOpen ? `<button type="button" data-m="open">Log each set separately</button>` : ""}
-        ${list && isOpen && sameSets(item) ? `<button type="button" data-m="shut">Back to one line</button>` : ""}
+        ${list && !isOpen ? `<button type="button" data-m="open">Different weight or reps for each set</button>` : ""}
+        ${list && isOpen && sameSets(item) ? `<button type="button" data-m="shut">Same for every set (one line)</button>` : ""}
         <button type="button" data-m="demo">How to do it, and my history</button>
         <button type="button" data-m="swap">Swap for another exercise</button>
         ${k > 0 ? `<button type="button" data-m="up">Move earlier</button>` : ""}
@@ -516,7 +525,13 @@ export function initLogger({ uid, getWorkouts, getPlanDays, save, showError, sho
     }
   }
   $("logSave").onclick = (e) => {
-    const d = cur(), p = problem(d);
+    const d = cur();
+    // Some phones don't "leave" the last box when you tap Save, so finish it here
+    d.items.forEach((item) => {
+      if (item.type === "cardio") return;
+      if (perSet(item)) item.sets.forEach((s, i) => fillWeight(item, i)); else fillLine(item);
+    });
+    const p = problem(d);
     if (p) return showError(p);
     store(d, e.currentTarget);
   };
