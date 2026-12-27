@@ -257,3 +257,4 @@ button.home-row { width: 100%; background: none; border: 0; padding: 0; min-heig
   .log-top { grid-template-columns: 1fr; }
 }
 @media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; } }
+#challengeDayDate i { margin-left: .3rem; font-size: .85em; }

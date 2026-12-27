@@ -20,6 +20,8 @@ import {
   orderBy,
   onSnapshot,
   deleteField,
+  arrayUnion,
+  arrayRemove,
   getDocs,
   getDoc,
 } from "https://www.gstatic.com/firebasejs/10.13.1/firebase-firestore.js";
@@ -42,6 +44,7 @@ import { initHome } from "./home.js";
 import { initFood, foodState } from "./food.js";
 import { initBody } from "./body.js";
 import { METRICS, cleanCode, dayValue, goalHtml, goalProgress, initShared } from "./goals.js";
+import { ago, show } from "./dates.js";
 import { currentView, go, onShow, savedView } from "./nav.js";
 /*******************************************************
  *  FIREBASE INIT
@@ -401,13 +404,7 @@ async function renderHomeChallengeCard() {
 
     const checkbox = row.querySelector("input");
 
-    checkbox.onchange = async () => {
-      await toggleHomeChallengeItem(
-        challenge.id,
-        item.id,
-        checkbox.checked
-      );
-    };
+    checkbox.onchange = () => saveTick(challenge.id, todayKey(), item.id, checkbox.checked);
 
     list.appendChild(row);
   });
@@ -419,47 +416,16 @@ async function renderHomeChallengeCard() {
   };
 }
 
-async function toggleHomeChallengeItem(challengeId, itemId, checked) {
-  const dayKey = todayKey();
-
-  const ref = doc(
-    db,
-    "users",
-    auth.currentUser.uid,
-    "challenges",
-    challengeId,
-    "days",
-    dayKey
-  );
-
-  const snap = await getDoc(ref);
-  const existing = snap.exists()
-    ? snap.data().completedItemIds || []
-    : [];
-
-  const updated = checked
-    ? [...new Set([...existing, itemId])]
-    : existing.filter(id => id !== itemId);
-
-  await setDoc(ref, {
-    completedItemIds: updated,
+/* Today or any day before it. Days that haven't happened yet can't be ticked.
+   Doesn't wait for the internet, so ticks still show with no signal. */
+function saveTick(challengeId, day, itemId, checked) {
+  setDoc(doc(db, "users", auth.currentUser.uid, "challenges", challengeId, "days", day), {
+    completedItemIds: checked ? arrayUnion(itemId) : arrayRemove(itemId),
     updatedAt: serverTimestamp()
+  }, { merge: true }).catch((err) => {
+    console.error(err);
+    showError("That tick didn't save. Try again.");
   });
-
-  // 🔥 Keep in-memory challenge data in sync
-  const challenge = challenges.find(c => c.id === challengeId);
-  if (challenge) {
-    challenge.daysProgress ??= {};
-    challenge.daysProgress[dayKey] = withAuto(challenge.items || [], dayKey, updated);
-  }
-
-  renderHomeChallengeCard();
-
-  // If challenge detail is open, update it too
-  if (activeChallenge?.id === challengeId) {
-    activeChallenge.completedToday = withAuto(activeChallenge.items, dayKey, updated);
-    renderChallengeDetail();
-  }
 }
 
 /* =========================
@@ -926,11 +892,19 @@ function updateChallengeDayLabel() {
 
   document.getElementById("challengeDayLabel").textContent =
     `Day ${index + 1}`;
+
+  // Which day you're ticking, since it can be an old one
+  const when = ago(activeDay), date = show(activeDay, { weekday: "short", day: "numeric", month: "short" });
+  document.getElementById("challengeDayDate").innerHTML = activeDay > todayKey()
+    ? `${date} <i class="fa-solid fa-lock" role="img" aria-label="Locked"></i>`
+    : when === "today" || when === "yesterday" ? `${when[0].toUpperCase()}${when.slice(1)}, ${date}` : date;
 }
 
-async function renderChallengeItems() {
+function renderChallengeItems() {
   const list = document.getElementById("challengeItemList");
   list.innerHTML = "";
+  const notYet = activeDay > todayKey();
+  list.style.opacity = notYet ? 0.5 : "";
 
   for (const item of activeChallenge.items) {
     const checked =
@@ -942,7 +916,7 @@ async function renderChallengeItems() {
 
     row.innerHTML = `
       <div class="challenge-item-left">
-        <input type="checkbox" ${checked ? "checked" : ""} ${item.auto ? "disabled" : ""}>
+        <input type="checkbox" ${checked ? "checked" : ""} ${item.auto || notYet ? "disabled" : ""}>
         <span class="challenge-item-text">${esc(item.text)}${item.auto ? ` <small class="auto-tag">auto</small>` : ""}</span>
       </div>
 
@@ -954,56 +928,23 @@ async function renderChallengeItems() {
 
     const checkbox = row.querySelector('input[type="checkbox"]');
 
-    checkbox.onchange = async () => {
-      if (!isToday(activeDay)) {
-        checkbox.checked = !checkbox.checked; // revert UI
-        showError("You can only complete tasks for today");
-        return;
-      }
-      await toggleItemCompletion(item.id, checkbox.checked);
-    };
-
+    checkbox.onchange = () => toggleItemCompletion(item.id, checkbox.checked);
 
     list.appendChild(row);
   }
 }
-async function toggleItemCompletion(itemId, checked) {
-  if (!isToday(activeDay)) {
-  showError("You can only complete today’s tasks");
-  return;
-}
+function toggleItemCompletion(itemId, checked) {
+  if (activeDay > todayKey()) return;
+  saveTick(activeChallenge.id, activeDay, itemId, checked);
 
-  const ref = doc(
-    db,
-    "users",
-    auth.currentUser.uid,
-    "challenges",
-    activeChallenge.id,
-    "days",
-    activeDay
-  );
-
-  const snap = await getDoc(ref);
-  const existing = snap.exists()
-    ? snap.data().completedItemIds || []
-    : [];
-
-  const updated = checked
-    ? [...new Set([...existing, itemId])]
-    : existing.filter(id => id !== itemId);
-
-  await setDoc(ref, {
-    completedItemIds: updated,
-    updatedAt: serverTimestamp()
-  });
-
-  activeChallenge.completedToday = withAuto(activeChallenge.items, activeDay, updated);
+  const others = activeChallenge.completedToday.filter((id) => id !== itemId);
+  activeChallenge.completedToday = checked ? [...others, itemId] : others;
   activeChallenge.daysProgress[activeDay] = activeChallenge.completedToday;
 
   renderProgressRing();
   renderDayStrip();
   renderChallengeCalendar();
-  renderChallengeItems();
+  if (activeDay === todayKey()) renderHomeChallengeCard();
 }
 
 document.getElementById("challengeBackBtn").onclick = () => {
@@ -1218,14 +1159,6 @@ function isPastDay(day) {
 function isFutureDay(day) {
   return day > todayKey();
 }
-
-function isToday(day) {
-  return day === todayKey();
-}
-
-
-
-
 
 /*******************************************************
  * PROFILE
