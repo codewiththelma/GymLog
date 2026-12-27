@@ -9,6 +9,7 @@ import {
 } from "https://www.gstatic.com/firebasejs/10.13.1/firebase-firestore.js";
 import { esc, openSheet } from "./exercises.js";
 import { weekCard } from "./foodweek.js";
+import { initSavedMeals, mealRow } from "./savedmeals.js";
 import { ACTIVITY, MIN_KCAL, NUTRIENTS, amounts, looksWrong, suggestTargets, sum, workoutBurn } from "./nutrition.js";
 import { fromKg, getUnit, toKg } from "./workout.js";
 
@@ -131,7 +132,13 @@ export function initFood({ db, uid, getWorkouts, getBody, showError, showSuccess
   }
   const ownFoods = () => foodState.own.filter((f) => f.kind === "food")
     .map((f) => ({ src: "own", ref: f.id, name: f.name, brand: f.brand || "", per: f.per, portions: f.portions || [], perServing: f.perServing, barcode: f.barcode }));
-  const savedMeals = () => foodState.own.filter((f) => f.kind === "meal");
+  const savedMeals = () => foodState.own.filter((f) => f.kind === "meal" && f.items?.length).sort((a, b) => a.name.localeCompare(b.name));
+  const useMeal = (key, items, meal) => addItems(key, items.map((i) => ({ ...i, id: newId(), meal })));
+  function saveMeal(name, items, id) {
+    const saving = id ? updateDoc(doc(db, ...path("foods", id)), { name, items }) : addDoc(collection(db, ...path("foods")), { kind: "meal", name, items, createdAt: serverTimestamp() });
+    saving.catch(failed("Couldn't save that meal."));
+    showSuccess("Meal saved");
+  }
 
   /*************** main view ***************/
   function render() {
@@ -197,6 +204,7 @@ export function initFood({ db, uid, getWorkouts, getBody, showError, showSuccess
       const item = itemsOn(day).find((i) => i.id === b.dataset.item);
       if (item) openAmount(toFood(item), item.meal, { item, key: day });
     } else if ("goals" in b.dataset) openGoals();
+    else if ("saved" in b.dataset) saved.open(day);
     else if (b.dataset.savemeal) openSaveMeal(b.dataset.savemeal);
     else if ("copy" in b.dataset) {
       addItems(day, itemsOn(shift(day, -1)).map((i) => ({ ...i, id: newId() })));
@@ -207,16 +215,18 @@ export function initFood({ db, uid, getWorkouts, getBody, showError, showSuccess
     <button type="button" class="icon-button" data-close aria-label="Close"><i class="fa-solid fa-xmark"></i></button></div>`;
 
   /*************** add food ***************/
-  function openAdd(meal) {
+  /* collect: gives the foods to a meal you're making, instead of logging them */
+  function openAdd(meal, collect) {
     const key = day;
     let timer, ctrl, results = [], packaged = "";
-    const { el } = openSheet(`${head(`Add to ${meal}`)}
+    const { el, close } = openSheet(`${head(collect ? "Add to your meal" : `Add to ${meal}`)}
       <div class="food-search">
         <div class="picker-search"><i class="fa-solid fa-magnifying-glass"></i>
           <input type="search" placeholder="Search food or brand" aria-label="Search food or brand" autocomplete="off" enterkeyhint="search"></div>
         <button type="button" class="scan-btn" data-scan><i class="fa-solid fa-barcode"></i> Scan</button>
       </div>
       <div class="food-shortcuts">
+        ${collect ? "" : `<button type="button" class="chip" data-saved>Saved meals</button>`}
         <button type="button" class="chip" data-create>Create a food</button>
         <button type="button" class="chip" data-quick>Just add calories</button>
       </div>
@@ -224,14 +234,11 @@ export function initFood({ db, uid, getWorkouts, getBody, showError, showSuccess
       <div class="picker-list"></div>`, "food-add");
     const input = el.querySelector("input"), list = el.querySelector(".picker-list"), status = el.querySelector(".food-added");
     const added = (name) => { status.textContent = `Added ${name}`; input.select(); };
-    const ctx = { key, onAdded: added };
+    const ctx = { key, onAdded: added, collect };
 
     const row = (f) => {
       const n = results.push(f) - 1;
-      if (f.kind === "meal") {
-        const t = sum(f.items);
-        return `<button type="button" class="food-row" data-n="${n}"><span><strong>${esc(f.name)}</strong><small>${f.items.length} foods · ${fmt(t.p)} g protein</small></span><b>${fmt(t.kcal)}</b></button>`;
-      }
+      if (f.kind === "meal") return mealRow(f, `data-n="${n}"`);
       const g = f.last?.grams ?? 100;
       const what = f.last?.label ?? (f.perServing ? "1 serving" : "100 g");
       return `<button type="button" class="food-row" data-n="${n}"><span><strong>${esc(f.name)}</strong><small>${esc([f.brand, what].filter(Boolean).join(" · "))}</small></span><b>${fmt(amounts(f.per, g).kcal)}</b></button>`;
@@ -243,14 +250,14 @@ export function initFood({ db, uid, getWorkouts, getBody, showError, showSuccess
       const q = input.value.trim();
       results = [];
       if (!q) {
-        const html = group("Saved meals", savedMeals()) + group("Recent", recentFoods().slice(0, 25)) + group("Your foods", ownFoods());
+        const html = group("Saved meals", savedMeals().slice(0, 5)) + group("Recent", recentFoods().slice(0, 25)) + group("Your foods", ownFoods());
         list.innerHTML = html || `<p class="picker-empty">Search for a food, or scan a barcode. What you log shows up here next time.</p>`;
         return;
       }
       const recent = searchFoods(recentFoods(), q, 5);
       const known = new Set(recent.map((f) => f.src + f.ref));
       const fresh = (f) => !known.has(f.src + f.ref);
-      list.innerHTML = group("Yours", [...searchFoods(savedMeals(), q, 5), ...recent, ...searchFoods(ownFoods(), q, 5).filter(fresh)])
+      list.innerHTML = group("Saved meals", searchFoods(savedMeals(), q, 5)) + group("Yours", [...recent, ...searchFoods(ownFoods(), q, 5).filter(fresh)])
         + group("Basic foods", basics ? searchFoods(basics, q, 12).filter(fresh) : [])
         + (Array.isArray(packaged) ? group("Packaged foods (Open Food Facts)", packaged.filter(fresh)) || `<p class="picker-empty">No packaged foods found.</p>` : `<p class="picker-empty">${packaged}</p>`);
     }
@@ -282,10 +289,12 @@ export function initFood({ db, uid, getWorkouts, getBody, showError, showSuccess
       if (b.dataset.n) {
         const f = results[b.dataset.n];
         if (f.kind === "meal") {
-          addItems(key, f.items.map((i) => ({ ...i, id: newId(), meal })));
+          if (collect) collect(f.items.map((i) => ({ ...i, id: newId() })));
+          else useMeal(key, f.items, meal);
           added(f.name);
         } else openAmount(f, meal, ctx);
-      } else if ("scan" in b.dataset) openScan(meal, ctx);
+      } else if ("saved" in b.dataset) { close(); saved.open(key, meal); }
+      else if ("scan" in b.dataset) openScan(meal, ctx);
       else if ("create" in b.dataset) openCreate({ name: input.value.trim() }, meal, ctx);
       else if ("quick" in b.dataset) openQuick(meal, ctx);
     });
@@ -294,7 +303,8 @@ export function initFood({ db, uid, getWorkouts, getBody, showError, showSuccess
   }
 
   /*************** how much? ***************/
-  function openAmount(food, meal, { item, key, onAdded }) {
+  function openAmount(food, meal, { item, key, onAdded, collect, onSave, onDelete }) {
+    const making = !!(collect || onSave); // part of a meal you're making, not logged yet
     const opts = food.perServing ? [{ d: "serving", g: 100 }] : [{ d: "grams", g: 1 }, ...food.portions];
     let pick = 0, qty;
     if (food.last) {
@@ -311,9 +321,10 @@ export function initFood({ db, uid, getWorkouts, getBody, showError, showSuccess
           <label>Amount<input type="number" inputmode="decimal" min="0" step="any" name="qty" value="${qty}" required></label>
           <label>Unit<select name="unit">${opts.map((o, i) => `<option value="${i}"${i === pick ? " selected" : ""}>${esc(o.d)}${o.g !== 1 && !food.perServing ? ` (${o.g} g)` : ""}</option>`).join("")}</select></label>
         </div>
-        <label>Meal<select name="meal">${MEALS.map((m) => `<option${m === meal ? " selected" : ""}>${m}</option>`).join("")}</select></label>
+        <label${making ? " hidden" : ""}>Meal<select name="meal">${MEALS.map((m) => `<option${m === meal ? " selected" : ""}>${m}</option>`).join("")}</select></label>
         <div class="amount-total"></div>
         ${food.src === "off" && looksWrong(food.per) ? `<p class="food-warn"><i class="fa-solid fa-triangle-exclamation"></i> These numbers don't add up. Check them against the packet.</p>` : ""}
+        ${making ? "" : `<label class="keep"><input type="checkbox" name="keep"> Keep in saved meals</label>`}
         <button class="primary-btn full-width">${item ? "Save" : "Add"}</button>
         ${item ? `<button type="button" class="link-btn danger" data-del>Delete</button>` : ""}
       </form>`, "demo");
@@ -338,14 +349,18 @@ export function initFood({ db, uid, getWorkouts, getBody, showError, showSuccess
       if (!(g > 0) || g > 10000) return showError("Enter how much you had.");
       const o = opts[f.unit.value];
       const label = o.d === "grams" ? `${Math.round(g * 10) / 10} g` : `${Number(f.qty.value)} × ${o.d}`;
-      const next = toItem(food, Math.round(g * 10) / 10, label, f.meal.value);
-      if (item) setItems(key, itemsOn(key).map((i) => (i.id === item.id ? { ...next, id: item.id } : i)));
+      const next = toItem(food, Math.round(g * 10) / 10, label, making ? "" : f.meal.value);
+      if (onSave) onSave({ ...next, id: item.id });
+      else if (collect) collect([next]);
+      else if (item) setItems(key, itemsOn(key).map((i) => (i.id === item.id ? { ...next, id: item.id } : i)));
       else addItems(key, [next]);
+      if (f.keep?.checked) saveMeal(food.name, [next], savedMeals().find((m) => m.items.length === 1 && m.name === food.name)?.id);
       close();
       onAdded?.(food.name);
     };
     el.querySelector("[data-del]")?.addEventListener("click", () => {
-      setItems(key, itemsOn(key).filter((i) => i.id !== item.id));
+      if (onDelete) onDelete();
+      else setItems(key, itemsOn(key).filter((i) => i.id !== item.id));
       close();
     });
     total();
@@ -394,7 +409,9 @@ export function initFood({ db, uid, getWorkouts, getBody, showError, showSuccess
       e.preventDefault();
       const f = e.target;
       const name = f.label.value.trim() || "Quick calories";
-      addItems(ctx.key, [toItem({ name, src: "quick", per: [Number(f.kcal.value), Number(f.p.value) || 0, 0, 0, 0], perServing: true }, 100, "1 × serving", meal)]);
+      const item = toItem({ name, src: "quick", per: [Number(f.kcal.value), Number(f.p.value) || 0, 0, 0, 0], perServing: true }, 100, "1 × serving", meal);
+      if (ctx.collect) ctx.collect([item]);
+      else addItems(ctx.key, [item]);
       close();
       ctx.onAdded(name);
     };
@@ -405,20 +422,14 @@ export function initFood({ db, uid, getWorkouts, getBody, showError, showSuccess
     const { el, close } = openSheet(`${head("Save as a meal")}
       <form class="sheet-body"><p class="food-note">${esc(items.map((i) => i.name).join(", "))}</p>
       <label>Meal name<input name="label" required maxlength="60" placeholder="Usual breakfast"></label>
-      <button class="primary-btn full-width">Save meal</button></form>
-      ${savedMeals().length ? `<div class="sheet-body"><p class="picker-label">Your saved meals</p>${savedMeals().map((m) => `<div class="body-row"><span>${esc(m.name)}</span><button type="button" class="icon-button" data-id="${esc(m.id)}" aria-label="Delete ${esc(m.name)}"><i class="fa-solid fa-trash"></i></button></div>`).join("")}</div>` : ""}`, "demo");
+      <button class="primary-btn full-width">Save meal</button></form>`, "demo");
     el.querySelector("form").onsubmit = (e) => {
       e.preventDefault();
-      addDoc(collection(db, ...path("foods")), { kind: "meal", name: e.target.label.value.trim(), items, createdAt: serverTimestamp() }).catch(failed("Couldn't save that meal."));
+      const name = e.target.label.value.trim();
+      if (!name) return showError("Give your meal a name.");
+      saveMeal(name, items);
       close();
-      showSuccess("Meal saved. You'll see it when you add food.");
     };
-    el.addEventListener("click", (e) => {
-      const b = e.target.closest("[data-id]");
-      if (!b) return;
-      deleteDoc(doc(db, ...path("foods", b.dataset.id))).catch(failed("Couldn't delete that meal."));
-      b.closest(".body-row").remove();
-    });
   }
 
   /*************** barcode ***************/
@@ -476,6 +487,13 @@ export function initFood({ db, uid, getWorkouts, getBody, showError, showSuccess
     });
     return scannerLoading;
   }
+
+  const saved = initSavedMeals({
+    MEALS, head, showError, saveMeal, getMeals: savedMeals, addItems: useMeal,
+    addFood: (collect) => openAdd("", collect),
+    editAmount: (item, on) => openAmount(toFood(item), "", { item, ...on }),
+    removeMeal: (id) => deleteDoc(doc(db, ...path("foods", id))).catch(failed("Couldn't delete that meal.")),
+  });
 
   /*************** targets ***************/
   function openGoals() {
@@ -537,7 +555,7 @@ export function initFood({ db, uid, getWorkouts, getBody, showError, showSuccess
     render(); onChange();
   }, failed("Couldn't load your food log."));
   onSnapshot(doc(db, ...path("settings", "goals")), (d) => { foodState.goals = d.exists() ? d.data() : null; goalsLoaded = true; render(); onChange(); }, console.error);
-  onSnapshot(collection(db, ...path("foods")), (snap) => { foodState.own = snap.docs.map((d) => ({ id: d.id, ...d.data() })); }, console.error);
+  onSnapshot(collection(db, ...path("foods")), (snap) => { foodState.own = snap.docs.map((d) => ({ ...d.data(), id: d.id })); saved.refresh(); }, console.error);
 
   render();
   /* Leave a half-logged day out of the averages, or put it back */

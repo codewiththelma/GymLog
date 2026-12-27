@@ -136,6 +136,22 @@ async function foodDay(db, date) {
   };
 }
 
+/*************** saved meals: kept with your own foods, and shown under Saved meals in the app ***************/
+const showMeal = ({ id, data: m }) => {
+  const t = sum(m.items || []);
+  return { saved_meal_id: id, name: m.name, foods: (m.items || []).map(({ name, label, kcal, p }) => ({ name, amount: label, kcal, protein_g: p })), total: { kcal: t.kcal, protein_g: t.p, carbs_g: t.c, fat_g: t.f, fibre_g: t.fb } };
+};
+const mealsOf = async (db) => (await db.list("foods", { limit: 500 })).filter((x) => x.data.kind === "meal");
+async function savedMeal(db, v) {
+  const id = text(v), m = /^[\w-]+$/.test(id) && await db.get(`foods/${id}`);
+  if (!m || m.data.kind !== "meal") throw new Mistake("No saved meal has that id. Call get_saved_meals.");
+  return m;
+}
+const buildFoods = (list) => {
+  if (!Array.isArray(list) || !list.length || list.length > 30) throw new Mistake("Give 1 to 30 items.");
+  return Promise.all(list.map(buildFood));
+};
+
 /*************** plans ***************/
 const showPlan = (p, activeId) => ({
   plan_id: p.id, name: p.data.name, in_use: p.id === activeId,
@@ -182,6 +198,10 @@ const EXERCISES = {
     weight_unit: S("Unit of the weights", { enum: ["kg", "lb"] }), minutes: N("Cardio only"), distance_km: N("Cardio only"), level: N("Cardio machine level"), incline: N("Treadmill incline, %"),
   } },
 };
+const FOODS = { type: "array", items: { type: "object", properties: {
+  food_id: S("From search_foods"), grams: N("Weight eaten. Always needed with food_id."), amount: S("How the user said it, such as '2 slices' or '1 bowl'"),
+  name: S("If there's no food_id"), brand: S("Optional"), kcal: N("Total eaten, not per 100 g. Needed without a food_id."), protein_g: N("Total"), carbs_g: N("Total"), fat_g: N("Total"), fibre_g: N("Total"),
+} } };
 const read = { readOnlyHint: true, openWorldHint: false }, add = { readOnlyHint: false, destructiveHint: false, openWorldHint: false }, change = { readOnlyHint: false, destructiveHint: true, openWorldHint: false };
 
 export const TOOLS = [
@@ -277,19 +297,16 @@ export const TOOLS = [
   },
   {
     name: "log_food", title: "Log food", annotations: add,
-    description: "Add food to a meal. For each item give a food_id from search_foods with grams, or a name with your own estimate of the totals eaten. Afterwards tell the user which portions or calories you guessed.",
-    inputSchema: { type: "object", required: ["meal", "items"], properties: {
+    description: "Add food to a meal. For each item give a food_id from search_foods with grams, or a name with your own estimate of the totals eaten. For something they have saved, give saved_meal_id instead, or as well. Afterwards tell the user which portions or calories you guessed.",
+    inputSchema: { type: "object", required: ["meal"], properties: {
       date: DATE, meal: S("Which meal", { enum: MEALS }),
-      items: { type: "array", items: { type: "object", properties: {
-        food_id: S("From search_foods"), grams: N("Weight eaten. Always needed with food_id."), amount: S("How the user said it, such as '2 slices' or '1 bowl'"),
-        name: S("If there's no food_id"), brand: S("Optional"), kcal: N("Total eaten, not per 100 g. Needed without a food_id."), protein_g: N("Total"), carbs_g: N("Total"), fat_g: N("Total"), fibre_g: N("Total"),
-      } } },
+      saved_meal_id: S("From get_saved_meals. Adds everything in that meal."), items: FOODS,
     } },
     async run(a, { db, env }) {
       const date = day(a.date, env);
       if (!MEALS.includes(a.meal)) throw new Mistake(`meal is one of ${MEALS.join(", ")}.`);
-      if (!Array.isArray(a.items) || !a.items.length || a.items.length > 30) throw new Mistake("Give 1 to 30 items.");
-      const built = await Promise.all(a.items.map(buildFood));
+      const usual = a.saved_meal_id ? (await savedMeal(db, a.saved_meal_id)).data.items || [] : [];
+      const built = [...usual.map(({ id, meal, ...f }) => f), ...(a.items?.length || !usual.length ? await buildFoods(a.items) : [])];
       const key = (await hash([date, a.meal, built])).slice(0, 10);
       const before = await foodDay(db, date);
       // Claude retrying after a lost reply shouldn't add lunch twice
@@ -322,6 +339,37 @@ export const TOOLS = [
       }
       await db.write(`foodDays/${date}`, { items: items.map((x, k) => (k === i ? n : x)), updatedAt: new Date() }, { updateTime: doc.updateTime });
       return { saved: true, before: showItem(items[i]), now: showItem(n), day: (await foodDay(db, date)).view };
+    },
+  },
+  {
+    name: "get_saved_meals", title: "See saved meals", annotations: read,
+    description: "The user's saved meals and foods they have often, with what's in each. Check here when they say something like 'my usual breakfast'.",
+    inputSchema: { type: "object", properties: {} },
+    async run(a, { db }) { return { saved_meals: (await mealsOf(db)).map(showMeal) }; },
+  },
+  {
+    name: "save_meal", title: "Save a meal for next time", annotations: change,
+    description: "Save a meal, or one food, so the user can add it in one tap from Saved meals in the app. This doesn't log it as eaten. Give items as in log_food, or from_meal to save what's already logged. To change a saved meal, give its saved_meal_id; the items given replace all of its items. Afterwards tell the user which portions or calories you guessed.",
+    inputSchema: { type: "object", properties: {
+      saved_meal_id: S("Only to change one that exists"), name: S("Such as 'Usual breakfast'. Needed for a new one."), items: FOODS,
+      from_meal: S("Save what's logged for this meal, instead of giving items", { enum: MEALS }), date: S("The day for from_meal, YYYY-MM-DD. Leave out for today."),
+    } },
+    async run(a, { db, env }) {
+      const old = a.saved_meal_id ? await savedMeal(db, a.saved_meal_id) : null, name = text(a.name, 60) || old?.data.name;
+      if (!name) throw new Mistake("A new saved meal needs a name.");
+      let foods = null;
+      if (a.from_meal) {
+        const date = day(a.date, env);
+        foods = (await foodDay(db, date)).items.filter((i) => i.meal === a.from_meal).map(({ id, meal, ...f }) => f);
+        if (!foods.length) throw new Mistake(`Nothing is logged for ${a.from_meal} on ${date}.`);
+      } else if (a.items || !old) foods = await buildFoods(a.items);
+      const items = foods?.map((f, i) => ({ id: `m${Date.now()}-${i}`, meal: a.from_meal || "", ...f })) || old.data.items;
+      const same = (await mealsOf(db)).find((m) => m.id !== old?.id && m.data.name.toLowerCase() === name.toLowerCase());
+      if (same) return { saved: false, note: "There's already a saved meal with that name. To change it, give its saved_meal_id.", existing: showMeal(same) };
+      const id = old?.id || randomId();
+      if (old) await db.write(`foods/${id}`, { name, items }, { updateTime: old.updateTime });
+      else await db.write(`foods/${id}`, { kind: "meal", name, items, createdAt: new Date() }, { mode: "create" });
+      return { saved: true, meal: showMeal({ id, data: { name, items } }), before: old ? showMeal(old) : undefined };
     },
   },
   {

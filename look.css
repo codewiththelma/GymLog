@@ -258,3 +258,9 @@ button.home-row { width: 100%; background: none; border: 0; padding: 0; min-heig
 }
 @media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; } }
 #challengeDayDate i { margin-left: .3rem; font-size: .85em; }
+.saved-btn { margin: 0 0 1rem; } .saved-row { display: flex; align-items: center; gap: .4rem; border-bottom: 1px solid var(--border); } .saved-row .food-row, .saved-row .food-row:first-of-type { flex: 1; min-width: 0; border: 0; } .saved-row .icon-button { min-width: 44px; min-height: 44px; margin: 0; flex: none; }
+.meal-foods { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; } .food-row small { display: block; } .food-row .meal-foods { display: -webkit-box; }
+.sheet-foot { padding: .8rem 1.2rem calc(1.2rem + env(safe-area-inset-bottom)); flex: none; }
+.meal-total { margin: .8rem 0; color: var(--text-muted); } .meal-total strong { display: block; color: var(--text-main); font-size: 1.15rem; } .sheet-body .secondary-btn + .primary-btn { margin-top: .7rem; }
+.sheet-body .keep:not([hidden]) { display: flex; align-items: center; gap: .7rem; min-height: 48px; } .sheet-body .keep input { width: 24px; height: 24px; min-height: 0; margin: 0; accent-color: var(--theme); flex: none; }
+.food-shortcuts { flex-wrap: wrap; } .saved-btn i, .sheet-body .secondary-btn i { margin-right: .4rem; }
