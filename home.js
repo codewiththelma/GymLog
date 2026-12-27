@@ -5,7 +5,7 @@ import { esc, findExercise, photo } from "./exercises.js";
 import { describeTarget, fromKg, getUnit } from "./workout.js";
 import { DAYS, ago, dayKey, monday, shift, show, weekday } from "./dates.js";
 import { foodState } from "./food.js";
-import { sum } from "./nutrition.js";
+import { NUTRIENTS, sum } from "./nutrition.js";
 import { currentView, go } from "./nav.js";
 
 const $ = (id) => document.getElementById(id);
@@ -70,7 +70,8 @@ export function initHome({ getWorkouts, getBody, getLogger, getTrain }) {
     $("homeFood").innerHTML = `<div class="home-row"><p><strong class="big">${g ? n(Math.abs(left)) : n(t.kcal)}</strong> ${g ? (left >= 0 ? "kcal left" : "kcal over") : "kcal eaten"}</p>
         <button type="button" class="outline-btn" data-view="foodView">${g ? "Add food" : "Set targets"}</button></div>
       <div class="goal-bar"><i style="width:${g ? Math.min((t.kcal / g.kcal) * 100, 100) : 0}%"></i></div>
-      <p class="home-row small"><span>Protein</span><span>${n(t.p)}${g?.p ? ` of ${n(g.p)}` : ""} g</span></p>`;
+      <div class="macros">${NUTRIENTS.slice(1).map(({ key, label }) => `<div class="macro"><span>${label}</span><span><strong>${n(t[key])}</strong>${g?.[key] ? ` / ${n(g[key])}` : ""} g</span>
+        <div class="macro-bar"><i class="m-${key}" style="width:${g?.[key] ? Math.min((t[key] / g[key]) * 100, 100) : 0}%"></i></div></div>`).join("")}</div>`;
   }
 
   function renderBody() {

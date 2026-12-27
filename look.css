@@ -94,6 +94,7 @@ label { font-size: .92rem; }
 .home-row { display: flex; align-items: center; justify-content: space-between; gap: .8rem; }
 button.home-row { width: 100%; background: none; border: 0; padding: 0; min-height: 44px; text-align: left; }
 .home-row p, p.home-row { margin: 0; }
+#homeFood .macros { margin: .9rem 0 0; }
 .home-row.small { color: var(--text-muted); margin-top: .5rem; }
 .big { font: 700 2.5rem/1 var(--big); }
 .home-row p { color: var(--text-muted); } .home-row .big { color: var(--text-main); }
