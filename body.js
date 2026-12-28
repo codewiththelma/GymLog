@@ -62,14 +62,15 @@ export function initBody({ db, uid, getSettings, saveSettings, getSex, showError
   function openTarget() {
     const s = getSettings();
     const { el, close } = openSheet(`<div class="sheet-head"><h2>Body fat target</h2><button type="button" class="icon-button" data-close aria-label="Close"><i class="fa-solid fa-xmark"></i></button></div>
-      <form class="sheet-body"><div class="amount-row"><label>From (%)<input name="lo" type="text" class="num" inputmode="decimal" autocomplete="off" value="${s.fatLo ?? ""}" required></label>
-      <label>To (%)<input name="hi" type="text" class="num" inputmode="decimal" autocomplete="off" value="${s.fatHi ?? ""}" required></label></div>
+      <form class="sheet-body"><p class="hint">What do you want your body fat to be?</p><div class="amount-row"><label>Lowest (%)<input name="lo" type="text" class="num" inputmode="decimal" autocomplete="off" value="${s.fatLo ?? ""}" required></label>
+      <label>Highest (%)<input name="hi" type="text" class="num" inputmode="decimal" autocomplete="off" value="${s.fatHi ?? ""}" required></label></div>
       <button class="primary-btn full-width">Save</button></form>`, "demo");
     el.querySelector("form").onsubmit = (e) => {
       e.preventDefault();
-      const lo = read(e.target.lo), hi = read(e.target.hi);
+      const [lo, hi] = [read(e.target.lo), read(e.target.hi)].sort((a, b) => a - b); // either way round is fine
       const least = getSex() === "male" ? 8 : 14;
-      if (!(lo > 0 && hi >= lo && hi <= 60)) return showError("Check those numbers.");
+      if (Number.isNaN(lo + hi)) return showError("Use numbers only, like 20.5.");
+      if (hi > 60) return showError(`That's too high. The app read ${hi}%.`);
       if (lo < least) return showError(`Below ${least}% can be bad for your health. Aim higher, or ask a doctor or dietitian.`);
       saveSettings({ fatLo: lo, fatHi: hi });
       close();
