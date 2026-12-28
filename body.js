@@ -10,6 +10,9 @@ import { dayKey, shift, show } from "./dates.js";
 import { fromKg, getUnit, toKg } from "./workout.js";
 import { drawLine } from "./chart.js";
 
+/* A plain text box, because some browsers drop the dot in number boxes. 69.5 and 69,5 both work. */
+const read = (input) => Number(input.value.trim().replace(",", "."));
+
 /* Average of the 7 days ending on that date */
 export function weekAverage(entries, date, field = "kg") {
   const from = shift(date, -6);
@@ -29,10 +32,14 @@ export function initBody({ db, uid, getSettings, saveSettings, getSex, showError
   form.onsubmit = (e) => {
     e.preventDefault();
     const date = form.date.value;
-    const w = Number(form.weight.value), fat = Number(form.fat.value), waist = Number(form.waist.value);
+    const w = read(form.weight), fat = read(form.fat), waist = read(form.waist);
+    if ([w, fat, waist].some(Number.isNaN)) return showError("Use numbers only, like 69.5.");
     if (!date || (!w && !fat && !waist)) return showError("Fill in at least one.");
     const kg = w ? toKg(w) : null;
-    if ((kg && (kg < 25 || kg > 350)) || (waist && (waist < 30 || waist > 250)) || (fat && (fat < 3 || fat > 70))) return showError("Check those numbers.");
+    // Say which one is wrong and what was read, so a slip is easy to spot
+    if (kg && (kg < 25 || kg > 350)) return showError(`Check your weight. The app read ${w} ${getUnit()}.`);
+    if (fat && (fat < 3 || fat > 70)) return showError(`Check your body fat. The app read ${fat}%.`);
+    if (waist && (waist < 30 || waist > 250)) return showError(`Check your waist. The app read ${waist} cm, and it needs cm, not inches.`);
     const data = { date, updatedAt: serverTimestamp() };
     if (kg) data.kg = kg;
     if (fat) data.fatPct = fat;
@@ -55,12 +62,12 @@ export function initBody({ db, uid, getSettings, saveSettings, getSex, showError
   function openTarget() {
     const s = getSettings();
     const { el, close } = openSheet(`<div class="sheet-head"><h2>Body fat target</h2><button type="button" class="icon-button" data-close aria-label="Close"><i class="fa-solid fa-xmark"></i></button></div>
-      <form class="sheet-body"><div class="amount-row"><label>From (%)<input name="lo" type="number" inputmode="decimal" step="any" value="${s.fatLo ?? ""}" required></label>
-      <label>To (%)<input name="hi" type="number" inputmode="decimal" step="any" value="${s.fatHi ?? ""}" required></label></div>
+      <form class="sheet-body"><div class="amount-row"><label>From (%)<input name="lo" type="text" class="num" inputmode="decimal" autocomplete="off" value="${s.fatLo ?? ""}" required></label>
+      <label>To (%)<input name="hi" type="text" class="num" inputmode="decimal" autocomplete="off" value="${s.fatHi ?? ""}" required></label></div>
       <button class="primary-btn full-width">Save</button></form>`, "demo");
     el.querySelector("form").onsubmit = (e) => {
       e.preventDefault();
-      const lo = Number(e.target.lo.value), hi = Number(e.target.hi.value);
+      const lo = read(e.target.lo), hi = read(e.target.hi);
       const least = getSex() === "male" ? 8 : 14;
       if (!(lo > 0 && hi >= lo && hi <= 60)) return showError("Check those numbers.");
       if (lo < least) return showError(`Below ${least}% can be bad for your health. Aim higher, or ask a doctor or dietitian.`);

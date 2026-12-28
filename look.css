@@ -44,8 +44,8 @@ h3 { font: 700 1.3rem/1.1 var(--big); margin: 1.1rem 0 .4rem; }
 .card, .split-card { background: var(--card); border: 0; box-shadow: none; border-radius: var(--radius); padding: 1rem 1.1rem; margin: 0 0 1rem; }
 input, select, .input, .pro-input { background: var(--field); border: 1px solid var(--border); border-radius: 14px; min-height: 48px; padding: .6rem .8rem; color: var(--text-main); font-size: 16px; }
 .main > .view > input, .main > .view > .log-top > *, #liftSearch, #profileView input, #planName { background: var(--card); border-color: transparent; }
-input[type="number"] { border-color: transparent; }
-:root[data-theme="light"] input[type="number"] { border-color: var(--border); }
+input[type="number"], input.num { border-color: transparent; }
+:root[data-theme="light"] input[type="number"], :root[data-theme="light"] input.num { border-color: var(--border); }
 input[type="date"] { background-position: right .7rem center; }
 label { font-size: .92rem; }
 .primary-btn, .secondary-btn, .outline-btn, .btn-primary, .auth-btn { min-height: 48px; border-radius: 15px; padding: 0 1.1rem; font: 600 1rem/1.2 "Barlow", sans-serif; border: 0; background: var(--theme); color: var(--on-theme); }

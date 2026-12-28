@@ -7,7 +7,7 @@
 
   <link rel="icon" href="images/logo2.png" type="image/png">
   <link rel="manifest" href="manifest.json">
-  <link rel="apple-touch-icon" href="images/logo2.png">
+  <link rel="apple-touch-icon" href="images/icon-192.png">
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.0/css/all.min.css" crossorigin="anonymous" />
   <script>
     document.documentElement.setAttribute('data-theme', localStorage.getItem('gymLog-theme') || 'dark');
@@ -132,9 +132,9 @@
           <h2>Log it</h2>
           <label>Date<input type="date" name="date" required /></label>
           <div class="three">
-            <label>Weight (<span data-body-unit>kg</span>)<input type="number" inputmode="decimal" step="any" min="0" name="weight" placeholder="–" /></label>
-            <label>Body fat (%)<input type="number" inputmode="decimal" step="any" min="0" name="fat" placeholder="–" /></label>
-            <label>Waist (cm)<input type="number" inputmode="decimal" step="any" min="0" name="waist" placeholder="–" /></label>
+            <label>Weight (<span data-body-unit>kg</span>)<input type="text" class="num" inputmode="decimal" autocomplete="off" name="weight" placeholder="–" /></label>
+            <label>Body fat (%)<input type="text" class="num" inputmode="decimal" autocomplete="off" name="fat" placeholder="–" /></label>
+            <label>Waist (cm)<input type="text" class="num" inputmode="decimal" autocomplete="off" name="waist" placeholder="–" /></label>
           </div>
           <button type="submit" class="primary-btn full-width">Save</button>
         </form>
